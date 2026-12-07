@@ -1,0 +1,31 @@
+.dart_tool/
+.idea/
+build/
+# Local project registry (machine-specific paths). The example is committed.
+config/bridge.json
+# Local backups, credentials and audit snapshots must not be published.
+config/bridge.json.bak*
+.codex-dependency-baseline.json
+.env
+.env.*
+.DS_Store
+
+# Machine-specific continuation investigation and fixture evidence.
+docs/continuation-gap-evidence/
+docs/criteria-extraction-evidence/
+docs/rejected-experiment-evidence/
+/docs/hardening-delivery-bundle/
+/docs/hardening-temporary-archive/
+/docs/hardening-deployment-evidence/
+
+# Generated verification artifacts stay local; never stage runtime state.
+/docs/*-evidence/
+/docs/ui-screenshots/
+/STATUS-ARCHIVE.md
+*.log
+/web/monitor_flutter/
+/web/monitor/frontend-selection.json
+# Local marker naming the one checkout allowed to build and serve the Bridge.
+.bridge-canonical-checkout
+# Verification proofs hold copies of durable Bridge state (automation, completion, plan records): local only.
+/docs/*-proof/

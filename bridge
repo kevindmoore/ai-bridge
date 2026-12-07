@@ -1,0 +1,124 @@
+#!/bin/bash
+# ChatGPT ↔ AI Bridge launcher. Run ./bridge help for every command:
+# the launcher's own commands below, then each program's own list (the
+# bridge server's and chatgpt-handoff's), so nothing is listed twice.
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIN="$DIR/build/bridge_server"
+CONFIG="${BRIDGE_CONFIG:-$DIR/config/bridge.json}"
+
+# Optional guard: when a .bridge-canonical-checkout marker file exists, a source build is allowed only in the
+# checkout whose physical path it names (so a stale copy of the tree cannot rebuild the running services).
+# Without the marker, any checkout may build.
+require_canonical() {
+  local phys; phys="$(cd "$DIR" && pwd -P)"
+  if [ -f "$DIR/.bridge-canonical-checkout" ] && [ "$(tr -d '\n' < "$DIR/.bridge-canonical-checkout")" != "$phys" ]; then
+    echo "Refusing to build: $phys is not the checkout named by .bridge-canonical-checkout." >&2
+    exit 1
+  fi
+}
+
+build() {
+  # Recompile when any Dart source is newer than the binary.
+  if [ ! -x "$BIN" ] || [ -n "$(find "$DIR/bin" "$DIR/lib" "$DIR/pubspec.yaml" -newer "$BIN" -print -quit)" ]; then
+    require_canonical
+    echo "Compiling bridge..." >&2
+    # Compile to a temp file and rename, so a running bridge's binary is
+    # never overwritten in place.
+    (cd "$DIR" && dart pub get >/dev/null && mkdir -p build && dart compile exe bin/bridge_server.dart -o "$BIN.tmp" >/dev/null && mv -f "$BIN.tmp" "$BIN")
+    # bridge_test: the change-aware test planner/runner Claude Code may use.
+    (cd "$DIR" && dart compile exe bin/bridge_test.dart -o "$DIR/build/bridge_test.tmp" >/dev/null && mv -f "$DIR/build/bridge_test.tmp" "$DIR/build/bridge_test")
+    # chatgpt_handoff: the optional ChatGPT browser handoff (enable/agent).
+    (cd "$DIR" && dart compile exe bin/chatgpt_handoff.dart -o "$DIR/build/chatgpt_handoff.tmp" >/dev/null && mv -f "$DIR/build/chatgpt_handoff.tmp" "$DIR/build/chatgpt_handoff")
+    # claude_channel: the Claude supervisor's channel server (./bridge supervise).
+    (cd "$DIR" && dart compile exe bin/claude_channel.dart -o "$DIR/build/claude_channel.tmp" >/dev/null && mv -f "$DIR/build/claude_channel.tmp" "$DIR/build/claude_channel")
+    # Which source revision produced each artifact (build/artifacts.json).
+    (cd "$DIR" && for a in bridge_server bridge_test chatgpt_handoff claude_channel; do dart run tool/deploy_provenance.dart record "$a" "build/$a" server >/dev/null; done)
+  fi
+  # Swift helpers, only when their source changed. bridge_launcher is the
+  # program macOS grants Accessibility to for the background agent, so it
+  # is rebuilt as rarely as possible (a rebuild needs a new grant).
+  swift_build "$DIR/tool/launcher/bridge_launcher.swift" "$DIR/build/bridge_launcher"
+  # The server's own stable identity (no grants): the same launcher source,
+  # a separate program, so macOS keeps the server's and the agent's
+  # permissions apart and Dart rebuilds never change either identity.
+  swift_build "$DIR/tool/launcher/bridge_launcher.swift" "$DIR/build/bridge_launcher_server"
+  swift_build "$DIR/tool/chatgpt_handoff/ax_helper.swift" "$DIR/build/ax_helper"
+}
+
+swift_build() {
+  if [ ! -x "$2" ] || [ "$1" -nt "$2" ]; then
+    require_canonical
+    echo "Compiling $(basename "$2")..." >&2
+    mkdir -p "$DIR/build"
+    xcrun swiftc -O "$1" -o "$2.tmp" && mv -f "$2.tmp" "$2"
+  fi
+}
+
+state_dir() {
+  "$BIN" check --config "$CONFIG" >/dev/null
+  python3 -c 'import json,os,sys; c=json.load(open(sys.argv[1])); print(os.path.expanduser(c.get("state_dir","~/.ai-bridge")))' "$CONFIG"
+}
+
+usage() {
+  cat <<'EOF'
+ChatGPT ↔ AI Bridge
+
+Launcher commands:
+  ./bridge help | --help | -h        this help
+  ./bridge url [<https://chatgpt.com/c/<id>>]
+                                     show or set the ChatGPT conversation that
+                                     handoffs go to (= chatgpt-handoff url)
+  ./bridge chatgpt-handoff <command> the ChatGPT browser handoff (listed below)
+  ./bridge start | run | restart     start in the background / run in the
+                                     foreground / restart (launchd-aware)
+
+EOF
+  "$BIN" help --config "$CONFIG"
+  echo
+  "$DIR/build/chatgpt_handoff" help
+}
+
+cmd="${1:-}"; shift || true
+build
+case "$cmd" in
+  help|-h|--help) usage; exit 0 ;;
+  "")    usage; exit 64 ;;
+  url)   exec "$DIR/build/chatgpt_handoff" url "$@" --config "$CONFIG" ;;
+  start)
+    if "$BIN" status --quick --config "$CONFIG" >/dev/null 2>&1; then
+      "$BIN" status --quick --config "$CONFIG"; exit 0
+    fi
+    STATE="$(state_dir)"; mkdir -p "$STATE"
+    nohup "$BIN" serve --config "$CONFIG" "$@" >>"$STATE/bridge.out" 2>&1 &
+    for _ in $(seq 1 60); do
+      sleep 0.5
+      if "$BIN" status --quick --config "$CONFIG" >/dev/null 2>&1; then
+        # Give a configured tunnel a moment to publish its URL.
+        for _ in $(seq 1 20); do
+          "$BIN" status --quick --config "$CONFIG" | grep -q 'no tunnel URL' || break
+          sleep 0.5
+        done
+        "$BIN" status --config "$CONFIG"; exit 0
+      fi
+    done
+    echo "Bridge failed to start. Last log lines:" >&2
+    tail -n 20 "$STATE/bridge.out" >&2; exit 1 ;;
+  restart)
+    # Keeps the tunnel (and therefore the ChatGPT plugin URL) running.
+    if "$BIN" services-loaded --config "$CONFIG"; then
+      exec "$BIN" restart --config "$CONFIG" "$@"
+    fi
+    "$BIN" stop --keep-tunnel --config "$CONFIG"
+    exec "$0" start "$@" ;;
+  run)   exec "$BIN" serve --config "$CONFIG" "$@" ;;
+  chatgpt-handoff)
+         exec "$DIR/build/chatgpt_handoff" "$@" --config "$CONFIG" ;;
+  # Copies only the built handoff executable to the runtime path its launchd job runs (never source, never a restart):
+  # ./bridge publish-handoff [--dry-run] [--dest <.../build/chatgpt_handoff>]
+  publish-handoff)
+         cd "$DIR" && exec dart run tool/deploy_provenance.dart publish-handoff "$@" ;;
+  # Everything else is the bridge server's own command list (it rejects an
+  # unknown command with exit 64 and a pointer to ./bridge help).
+  *)     exec "$BIN" "$cmd" --config "$CONFIG" "$@" ;;
+esac

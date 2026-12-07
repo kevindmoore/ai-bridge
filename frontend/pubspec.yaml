@@ -1,0 +1,24 @@
+name: bridge_monitor
+publish_to: none
+description: Owner-focused Flutter Web frontend for AI Bridge.
+version: 1.0.0+1
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: 1.0.9
+  signals_flutter: 7.1.0
+  get_it: 9.3.0
+  dio: 5.11.1
+  web: 1.1.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: BridgeSans
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf

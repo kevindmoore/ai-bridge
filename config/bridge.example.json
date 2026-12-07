@@ -1,0 +1,74 @@
+{
+  "port": 8787,
+  "state_dir": "~/.ai-bridge",
+  "public_url": null,
+  "auth": {
+    "mode": "oauth"
+  },
+  "tunnel": {
+    "mode": "quick",
+    "command": [
+      "cloudflared",
+      "tunnel",
+      "--no-autoupdate",
+      "--url",
+      "http://127.0.0.1:8787"
+    ],
+    "named": {
+      "hostname": "ai-bridge.example.com",
+      "tunnel": "ai-bridge",
+      "credentials_file": "~/.cloudflared/<tunnel-uuid>.json",
+      "metrics": "127.0.0.1:20241"
+    }
+  },
+  "max_concurrent_tasks": 2,
+  "claude": {
+    "permission_mode": "auto",
+    "max_duration_minutes": 90,
+    "remove_env": [],
+    "filesystem_read_paths": []
+  },
+  "projects": [
+    {
+      "id": "my-app",
+      "name": "My App",
+      "path": "~/projects/my-app",
+      "branch": "main",
+      "status_file": "STATUS.md",
+      "instruction_files": [
+        "AGENTS.md"
+      ],
+      "context_files": [],
+      "claude": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_duration_minutes": 120,
+        "extra_disallowed_tools": [
+          "Bash(./tool/publish *)"
+        ]
+      },
+      "milestone_noun": "Phase",
+      "testing_notes": "Run the project's focused tests and analyzer; never touch production data.",
+      "test_command_patterns": [],
+      "verify_commands": []
+    },
+    {
+      "id": "my-app-next",
+      "name": "My App (next generation)",
+      "path": "~/projects/my-app-next",
+      "allowed_branches": [
+        "next/*"
+      ],
+      "initial_automation_state": "stopped",
+      "claude": {
+        "model": "sonnet",
+        "effort": "high"
+      }
+    }
+  ],
+  "services": {
+    "label_prefix": "com.ai-bridge",
+    "start_at_login": true
+  },
+  "workspace_root": "~/projects"
+}

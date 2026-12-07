@@ -1,0 +1,5 @@
+tags:
+  # Drives a headless Chrome against a local test bridge.
+  browser:
+  # Real launchd jobs with isolated labels; opt-in (BRIDGE_LAUNCHD_TESTS=1).
+  launchd:

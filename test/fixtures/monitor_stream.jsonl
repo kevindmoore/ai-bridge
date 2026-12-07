@@ -1,0 +1,34 @@
+{"type":"system","subtype":"init","session_id":"sess-mon","model":"claude-test-model","permissionMode":"auto","claude_code_version":"9.9.9"}
+{"type":"system","subtype":"thinking_tokens","estimated_tokens":40}
+{"type":"assistant","timestamp":"2026-10-22T10:00:01.000Z","message":{"content":[{"type":"text","text":"I'll start by reading the status file."}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:02.000Z","message":{"content":[{"type":"tool_use","id":"t-read","name":"Read","input":{"file_path":"__ROOT__/STATUS.md"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:02.500Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-read","content":"# STATUS\nsecret file body line\nline three","is_error":false}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:03.000Z","message":{"content":[{"type":"tool_use","id":"t-edit","name":"Edit","input":{"file_path":"__ROOT__/lib/app.dart","old_string":"int a = 1;","new_string":"int a = 2;"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:03.200Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-edit","content":"The file has been updated.","is_error":false}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:04.000Z","message":{"content":[{"type":"tool_use","id":"t-test","name":"Bash","input":{"command":"dart test","description":"Run tests"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:09.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-test","content":"00:02 +3 -1: Some tests failed.","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:10.000Z","message":{"content":[{"type":"tool_use","id":"t-analyze","name":"Bash","input":{"command":"dart analyze lib"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:12.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-analyze","content":"Analyzing lib...\nNo issues found!","is_error":false}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:13.000Z","message":{"content":[{"type":"tool_use","id":"t-piped","name":"Bash","input":{"command":"flutter test 2>&1 | tail -3"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:20.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-piped","content":"(output truncated)","is_error":false}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:21.000Z","message":{"content":[{"type":"tool_use","id":"t-env","name":"Bash","input":{"command":"printenv | grep KEY"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:21.500Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-env","content":"ANTHROPIC_API_KEY=sk-ant-api03-SECRETSECRETSECRET1234","is_error":false}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:21.600Z","message":{"content":[{"type":"tool_use","id":"t-grepfail","name":"Bash","input":{"command":"flutter test test/x_test.dart 2>&1 | grep -c \"All tests passed\""}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:21.700Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-grepfail","content":"0","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:21.800Z","message":{"content":[{"type":"tool_use","id":"t-ls","name":"Bash","input":{"command":"ls missing_dir"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:21.850Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-ls","content":"ls: missing_dir: No such file or directory","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:21.900Z","message":{"content":[{"type":"tool_use","id":"t-readfail","name":"Read","input":{"file_path":"__ROOT__/nope.dart"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:21.950Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-readfail","content":"File does not exist.","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:04.000Z","message":{"content":[{"type":"tool_use","id":"t-test","name":"Bash","input":{"command":"dart test","description":"Run tests"}}]}}
+not valid json
+{"type":"assistant","timestamp":"2026-10-22T10:00:22.000Z","message":{"content":[{"type":"tool_use","id":"t-push","name":"Bash","input":{"command":"git push origin main"}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:22.100Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-push","content":"Permission to use Bash with command git push origin main has been denied.","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:23.000Z","message":{"content":[{"type":"tool_use","id":"t-agent","name":"Agent","input":{"description":"Explore tests","subagent_type":"Explore","prompt":"Look at the tests."}}]}}
+{"type":"system","subtype":"task_started","task_id":"task1","tool_use_id":"t-agent","description":"Explore tests","subagent_type":"Explore"}
+{"type":"system","subtype":"task_progress","task_id":"task1","tool_use_id":"t-agent","description":"Searching test files","subagent_type":"Explore","last_tool_name":"Grep"}
+{"type":"assistant","timestamp":"2026-10-22T10:00:24.000Z","parent_tool_use_id":"t-agent","subagent_type":"Explore","message":{"content":[{"type":"tool_use","id":"t-sub-grep","name":"Grep","input":{"pattern":"test("}}]}}
+{"type":"user","timestamp":"2026-10-22T10:00:24.300Z","parent_tool_use_id":"t-agent","subagent_type":"Explore","message":{"content":[{"type":"tool_result","tool_use_id":"t-sub-grep","content":"test/a_test.dart:3","is_error":false}]}}
+{"type":"system","subtype":"task_notification","task_id":"task1","tool_use_id":"t-agent","status":"completed","summary":"Explored tests"}
+{"type":"user","timestamp":"2026-10-22T10:00:25.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t-agent","content":"Subagent report","is_error":false}]}}
+{"type":"assistant","timestamp":"2026-10-22T10:00:26.000Z","message":{"content":[{"type":"text","text":"Done. One test still fails."}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"Done. One test still fails.","session_id":"sess-mon","num_turns":9}

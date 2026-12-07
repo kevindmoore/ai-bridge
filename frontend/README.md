@@ -1,0 +1,11 @@
+# Bridge Monitor (Flutter Web)
+
+The owner frontend uses the existing authenticated `/monitor/api` and SSE protocol. It has no execution/review/authorization engine. Signals publish only changed presentation slices; forms own their controllers, pinned target/version and drafts. Get_it creates the typed Dio client and event transport once. Mutations require explicit user actions and are never automatically resent.
+
+From the repository root, set `FLUTTER_BIN` when Flutter is not on PATH, then run `dart run tool/build_monitor.dart`. It resolves the pinned frontend dependencies, runs Flutter tests and analysis, builds a CSP-compatible self-contained release and stages it at ignored `web/monitor_flutter/`. Retired assets stay in ignored `build/`; no service starts/restarts or authority changes occur. The standard generated bootstrap has no service-worker registration and no external engine CDN.
+
+After installing the minimal authenticated static adapter in a verified all-project-idle window, `/monitor/preview/` serves Flutter and `/monitor/legacy` serves the frozen HTML Monitor. APIs and sessions are shared. Only after browser parity, independent review and owner acceptance criteria are met, atomically write `{"frontend":"flutter"}` to `web/monitor/frontend-selection.json` to select Flutter at `/monitor`. Roll back immediately by selecting `{"frontend":"html"}`. This file is an ignored local renderer choice, not an authorization or workflow store. Never remove old HTML as part of initial cutover.
+
+Workflow controls are local-only. Existing specifically offered authenticated remote owner-decision actions retain their exact backend exception; remote users receive no general workflow or scope control. Free Development Instructions retain existing operation scope; protected exclusions remain mandatory. Stale versions/worktrees/reviews and duplicate successors are enforced by the frozen backend.
+
+Tests cover stale identity/lifetime/connection handling, one-paste extraction, scope meanings, desktop/tablet/phone layouts, exact target submission, historical pinning, output pagination and focus/selection/scroll/draft stability over100 updates. Root tests verify the real server's preview path/security/rollback and served Flutter release. Use existing backend test fixtures only; do not launch real project tasks as smoke tests.

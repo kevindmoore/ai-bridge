@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claude Code Monitor</title>
+  <link rel="stylesheet" href="/monitor/assets/monitor.css">
+  <script src="/monitor/assets/state.js" defer></script>
+  <script src="/monitor/assets/dom.js" defer></script>
+  <script src="/monitor/assets/render.js" defer></script>
+  <script src="/monitor/assets/panels.js" defer></script>
+  <script src="/monitor/assets/results.js" defer></script>
+  <script src="/monitor/assets/review.js" defer></script>
+  <script src="/monitor/assets/status.js" defer></script>
+  <script src="/monitor/assets/automation.js" defer></script>
+  <script src="/monitor/assets/connection.js" defer></script>
+  <script src="/monitor/assets/progress.js" defer></script>
+  <script src="/monitor/assets/engineering.js" defer></script>
+  <script src="/monitor/assets/delivery.js" defer></script>
+  <script src="/monitor/assets/log.js" defer></script>
+  <script src="/monitor/assets/monitor.js" defer></script>
+  <script src="/monitor/assets/approvals.js" defer></script>
+  <script src="/monitor/assets/summary.js" defer></script>
+  <script src="/monitor/assets/controls.js" defer></script>
+  <script src="/monitor/assets/assignment.js" defer></script>
+  <script src="/monitor/assets/layout.js" defer></script>
+  <script src="/monitor/assets/outcome.js" defer></script>
+</head>
+<body>
+  <header class="topbar" id="topbar-root">
+    <div class="brand">Claude Code Monitor</div>
+    <label class="picker" for="project-select">Project
+      <select id="project-select"></select>
+    </label>
+    <div class="spacer"></div>
+    <button id="notif-button" class="top-btn" aria-expanded="false" aria-controls="notif-panel" title="Notifications from all projects">Notifications <span id="notif-badge" class="approvals-badge" hidden>0</span></button>
+    <button id="approvals-button" class="approvals-button top-btn" aria-pressed="false" title="Owner approvals">Approvals <span id="approvals-badge" class="approvals-badge" hidden>0</span></button>
+    <span id="remote-bar" class="remote-bar" hidden>Remote view (approvals enabled) <button id="remote-signout" class="small">Sign out</button></span>
+    <label class="toggle"><input type="checkbox" id="compact-mode"> Compact</label>
+  </header>
+  <section id="notif-panel" class="card notif-panel" aria-label="Notifications" hidden>
+    <div class="notif-head"><h2>Notifications</h2><button id="notif-close" class="small">Close</button></div>
+    <ol id="notif-list" class="notif-list"></ol>
+  </section>
+
+  <section id="approvals-view" class="approvals-view" aria-labelledby="approvals-title">
+    <div class="appr-top">
+      <h2 id="approvals-title">Owner Approvals</h2>
+      <button id="approvals-close" class="small">Back to executions</button>
+    </div>
+    <p id="approvals-status" class="appr-status" role="status" aria-live="polite" hidden></p>
+    <div id="appr-stats" class="appr-stats"></div>
+    <h2 class="appr-section">Needs My Decision</h2>
+    <div id="appr-needs"></div>
+    <h2 class="appr-section">Assignments &amp; Development Scope</h2>
+    <div id="appr-controls"></div>
+    <details class="appr-history-group">
+      <summary class="appr-section">Resolved / History</summary>
+      <div id="appr-history"></div>
+    </details>
+  </section>
+
+  <main id="app">
+    <section id="proj-head" class="card proj-head" aria-label="Selected project">
+      <div class="ph-row">
+        <h1 id="ph-name" class="ph-name">—</h1>
+        <ul id="ph-chips" class="chips" aria-label="Project facts"></ul>
+      </div>
+      <div id="ph-task" class="ph-task muted"></div>
+      <details id="projects-overview" class="projects-overview">
+        <summary>All projects <span id="po-count" class="muted"></span></summary>
+        <ul id="projects-list" class="po-list"></ul>
+      </details>
+    </section>
+
+    <section id="current-task" class="card task-card" aria-labelledby="ct-h">
+      <div class="ct-top">
+        <h2 id="ct-h">Current Task</h2>
+        <span id="ct-state" class="state"></span>
+      </div>
+      <div id="ct-empty" class="ct-empty" hidden>
+        <p class="ct-empty-title">No task has been started for this project.</p>
+        <p id="ct-empty-note" class="muted">Start a task to give Claude Code a complete assignment with an objective and acceptance criteria.</p>
+      </div>
+      <div id="ct-body">
+        <div id="ct-title" class="ct-title clamped"></div>
+        <button id="ct-more" class="link small ct-more" aria-expanded="false" aria-controls="ct-title" hidden>Show full objective</button>
+        <div id="ct-milestone" class="ct-milestone muted"></div>
+        <dl class="ct-facts">
+          <div><dt>Started</dt><dd id="ct-started">—</dd></div>
+          <div><dt>Elapsed</dt><dd id="ct-elapsed">—</dd></div>
+          <div><dt>Latest activity</dt><dd id="ct-activity">—</dd></div>
+          <div><dt>Review</dt><dd id="ct-review">—</dd></div>
+        </dl>
+        <p id="ct-blocker" class="ct-blocker" role="status" hidden></p>
+        <p id="ct-stale" class="ct-stale" role="status" hidden></p>
+      </div>
+      <div class="btn-row" role="group" aria-label="Execution controls">
+        <button id="start-button" class="primary">Start Task…</button>
+        <button id="stop-button" class="danger" hidden>Stop Execution…</button>
+        <button id="details-button" hidden>View details</button>
+      </div>
+      <p id="ct-note" class="muted small"></p>
+      <details id="exec-details" class="exec-details">
+        <summary>Execution details <span id="exec-details-hint" class="muted"></span></summary>
+      <div id="ct-live">
+    <section id="activity" class="card activity" hidden>
+      <div class="label">Current activity <span id="a-phase" class="phase"></span></div>
+      <div class="now" id="a-title">—</div>
+      <div class="now-category muted" id="a-category"></div>
+      <details class="now-tech" id="a-tech" hidden>
+        <summary>Technical details</summary>
+        <pre class="now-target mono" id="a-target"></pre>
+      </details>
+      <div class="now-meta" id="a-meta"></div>
+      <div class="now-note" id="a-note"></div>
+    </section>
+    <section id="progress" class="card progress" aria-labelledby="p-title" hidden>
+      <div class="p-head">
+        <h2 id="p-title">Execution lifecycle</h2>
+        <span id="p-headline" class="p-headline" role="status" aria-live="polite"></span>
+      </div>
+      <div id="p-reason" class="muted"></div>
+      <dl class="p-facts">
+        <div><dt>Time</dt><dd><span id="p-elapsed">—</span> <span class="muted">(elapsed time, not completion)</span></dd></div>
+        <div><dt>Milestone</dt><dd id="p-current">—</dd></div>
+        <div><dt>Progress</dt><dd id="p-last">—</dd></div>
+        <div><dt>Tests</dt><dd><span id="p-tests"></span><div id="p-cases" class="muted"></div></dd></div>
+      </dl>
+      <p id="p-inactive" class="p-inactive" role="status" hidden></p>
+      <ol id="p-milestones" class="milestones" aria-label="Milestones"></ol>
+      <div id="p-blockers-box" hidden>
+        <h3>Blockers</h3>
+        <ul id="p-blockers" class="p-blockers"></ul>
+      </div>
+      <details id="p-criteria-box" class="p-criteria-box" hidden>
+        <summary id="p-criteria-summary">Acceptance criteria</summary>
+        <p class="muted small">Each criterion has one status. “Verified” and “Failed” are used only when evidence about that criterion supports them; a rejected assignment does not fail every criterion. Open “Evidence” for what Claude reported, what the Bridge checked and the independent review.</p>
+        <ol id="p-criteria" class="criteria"></ol>
+      </details>
+      <details class="p-updates-box">
+        <summary>Latest updates</summary>
+        <ol id="p-updates" class="updates"></ol>
+        <div id="p-updates-note" class="muted small"></div>
+        <button id="p-show-log" class="link">Technical log</button>
+      </details>
+    </section>
+    <section id="eng" class="card progress eng" aria-labelledby="eng-title" hidden>
+      <div class="p-head">
+        <h2 id="eng-title">Engineering evidence</h2>
+        <span id="eng-headline" class="p-headline" role="status" aria-live="polite"></span>
+      </div>
+      <div id="eng-counts" class="muted small"></div>
+      <dl class="p-facts">
+        <div><dt>Current milestone</dt><dd id="eng-phase">—</dd></div>
+        <div><dt>Last meaningful event</dt><dd id="eng-event">—</dd></div>
+        <div><dt>Last completed</dt><dd id="eng-last">—</dd></div>
+        <div><dt>Next pending</dt><dd id="eng-next">—</dd></div>
+        <div><dt>Not yet independently accepted</dt><dd id="eng-remaining">—</dd></div>
+      </dl>
+      <div id="eng-eval" class="eng-eval" hidden>
+        <div class="eng-eval-title"><strong>Evaluation:</strong> <span id="eng-eval-title"></span></div>
+        <ul id="eng-eval-lines" class="eng-eval-lines muted"></ul>
+      </div>
+      <ol id="eng-milestones" class="milestones" aria-label="Engineering milestones needing attention"></ol>
+      <details id="eng-rest-box" class="eng-rest-box">
+        <summary id="eng-rest-summary">Other steps</summary>
+        <ol id="eng-rest" class="milestones" aria-label="Other engineering steps"></ol>
+      </details>
+      <div id="eng-source" class="muted small"></div>
+    </section>
+      </div>
+      </details>
+    </section>
+
+    <section id="review-next" class="card outcome" aria-labelledby="rn-h" hidden>
+      <div class="ct-top">
+        <h2 id="rn-h">Results &amp; Review</h2>
+        <span id="rn-state" class="state" role="status" aria-live="polite"></span>
+      </div>
+      <p id="rn-selected" class="muted small"></p>
+      <dl id="rn-explanations" class="owner-explanations"></dl>
+      <details><summary>Verification details</summary><p id="rn-next" class="rn-next" role="status"></p><dl id="rn-facts" class="rn-facts"></dl></details>
+      <section aria-labelledby="rn-handoff-h"><h3 id="rn-handoff-h">Task handoff</h3>
+        <p id="rn-handoff-stage" class="rn-next" role="status"></p><p id="rn-handoff-reason" class="report"></p><p id="rn-wait" class="muted small"></p>
+        <details><summary>Activity timeline</summary><ol id="rn-timeline" class="handoff-timeline"></ol></details>
+      </section>
+      <div id="rn-issues-box" hidden>
+        <h3 id="rn-issues-h" class="rn-h3"></h3>
+        <ol id="rn-issues" class="rn-issues"></ol>
+      </div>
+      <details id="rn-note-box" class="rn-note" hidden>
+        <summary>Full review note</summary>
+        <p id="rn-summary" class="report"></p>
+        <div id="rn-note" class="report"></div>
+      </details>
+      <div id="rn-limitations-box" hidden><h3 class="rn-h3">Outstanding evidence and limitations</h3><ul id="rn-limitations" class="bullets"></ul></div>
+      <details id="rn-claims-box" hidden><summary>Claude’s reported accomplishments (unverified)</summary><div id="rn-claims" class="report"></div></details>
+      <div class="btn-row" role="group" aria-label="Selected execution evidence">
+        <button type="button" id="rn-tests" class="link">Tests &amp; evidence</button>
+        <button type="button" id="rn-files" class="link">Code changes</button>
+        <button type="button" id="rn-results" class="link">Full execution results</button>
+      </div>
+      <div id="rn-proposal" hidden></div>
+      <div id="rn-correction" hidden>
+        <p class="muted small">Requires the existing project Work chat; this button shows the request and current blocker.</p>
+        <button id="rn-prepare" type="button">Prepare Correction</button>
+        <div id="rn-preparation" role="status" hidden></div>
+      </div>
+      <p id="rn-scope" class="muted small"></p>
+    </section>
+
+    <section id="next-assignment" class="card" aria-labelledby="next-assignment-h">
+      <h2 id="next-assignment-h">Next Assignment</h2>
+      <div id="next-assignment-content"><p>No next assignment has been published for this project.</p></div>
+    </section>
+
+    <section id="automation-card" class="card auto-card" aria-labelledby="ctl-auto-h">
+      <div class="ct-top"><h2 id="ctl-auto-h">Automation</h2></div>
+      <div class="auto-group" role="group" aria-labelledby="ctl-auto-h">
+        <div id="automation-bar" class="automation-bar" hidden>
+          <span id="automation-state"></span>
+          <button id="auto-pause">Pause Automation</button>
+          <button id="auto-stop" class="danger">Stop Automation</button>
+          <button id="auto-resume" hidden>Resume Automation</button>
+        </div>
+      </div>
+      <p class="muted small auto-explain"><strong>Pause</strong> and <strong>Stop</strong> keep the running task going and hold new work back; <strong>Resume</strong> only allows future work to start and never starts a task or revives a cancelled one. <strong>Stop Execution</strong> (above) is separate: it cancels one task and does not change automation.</p>
+      <p id="ctl-auto-note" class="muted small"></p>
+      <p id="ctl-notice" class="auto-attention" role="status" aria-live="polite" hidden></p>
+      <section aria-labelledby="development-h">
+        <h3 id="development-h">Autonomous Development</h3>
+        <div id="autonomous-development"></div>
+        <p id="development-status" class="appr-status" role="status" aria-live="polite" hidden></p>
+      </section>
+    </section>
+
+    <section id="history-card" class="card history-card" aria-labelledby="hist-h">
+      <div class="ct-top">
+        <h2 id="hist-h">Activity &amp; Reviews</h2>
+        <div class="spacer"></div>
+        <label class="toggle" title="Switch to a new execution of this project when it starts"><input type="checkbox" id="follow-latest" checked> Follow new executions</label>
+        <button id="live-button" class="small" hidden>Show live execution</button>
+      </div>
+      <div id="completion-banner" class="banner done-banner" hidden></div>
+      <div id="newer-banner" class="banner" hidden></div>
+      <ol id="history" class="history" aria-label="Recent executions"></ol>
+      <p id="history-empty" class="muted" hidden>No executions yet.</p>
+    </section>
+
+    <div id="columns" class="columns" hidden>
+      <section class="card log-card">
+        <div class="log-toolbar">
+          <h3>Activity</h3>
+          <div class="filters" id="filters"></div>
+          <input id="log-search" class="search" type="search" placeholder="Search tool, file, command, message…" autocomplete="off">
+          <label class="toggle"><input type="checkbox" id="autoscroll" checked> Auto-scroll</label>
+        </div>
+        <div id="filter-note" class="filter-note" hidden></div>
+        <button id="load-earlier" class="link" hidden>Load earlier events</button>
+        <ol id="log" class="log" aria-live="polite"></ol>
+        <div id="log-paused" class="paused-note" hidden>Auto-scroll paused while you read earlier activity. <button class="link" id="resume-scroll">Resume live updates</button></div>
+      </section>
+
+      <div id="splitter" class="splitter" title="Drag to resize"></div>
+
+      <section class="card side">
+        <nav class="tabs" id="tabs">
+          <button data-tab="results">Results</button>
+          <button data-tab="files" class="active">Files</button>
+          <button data-tab="tests">Tests</button>
+          <button data-tab="errors">Problems <span id="errors-badge" class="badge" hidden></span></button>
+          <button data-tab="subagents">Subagents</button>
+          <button data-tab="connection">Connection <span id="conn-badge" class="badge" hidden></span></button>
+          <button data-tab="assignment">Assignment</button>
+        </nav>
+        <div class="tab" id="tab-results" hidden></div>
+        <div class="tab" id="tab-files"></div>
+        <div class="tab" id="tab-tests" hidden></div>
+        <div class="tab" id="tab-errors" hidden></div>
+        <div class="tab" id="tab-subagents" hidden></div>
+        <div class="tab" id="tab-connection" hidden></div>
+        <div class="tab" id="tab-assignment" hidden></div>
+      </section>
+    </div>
+
+    <details id="diagnostics" class="card diag">
+      <summary>Advanced Diagnostics</summary>
+      <div class="diag-body">
+        <section id="integration" class="integration" aria-labelledby="int-h">
+          <h3 id="int-h">Event integration (this project)</h3>
+          <dl id="int-list" class="os-dl"></dl>
+          <p id="int-note" class="muted small"></p>
+        </section>
+        <p id="bridge-status" class="bridge-status">—</p>
+        <section id="empty" class="empty" hidden></section>
+    <section id="header" class="card header" hidden>
+      <div class="title-row">
+        <div>
+          <div class="project" id="h-project"></div>
+          <div class="exec-id"><span id="h-exec"></span> <button id="copy-id" class="link small" title="Copy execution ID">Copy ID</button></div>
+        </div>
+        <span id="h-state" class="state"></span>
+        <div class="spacer"></div>
+      </div>
+      <dl class="facts">
+        <div><dt>Started</dt><dd id="h-started">—</dd></div>
+        <div><dt>Finished</dt><dd id="h-finished">—</dd></div>
+        <div><dt>Elapsed</dt><dd id="h-elapsed">—</dd></div>
+        <div><dt>Time limit</dt><dd id="h-limit">—</dd></div>
+        <div><dt>Model</dt><dd id="h-model">—</dd></div>
+        <div><dt>Billing / auth</dt><dd id="h-auth">—</dd></div>
+        <div><dt>Session</dt><dd id="h-session">—</dd></div>
+        <div><dt>Claude process</dt><dd id="h-process">—</dd></div>
+        <div><dt>Last execution event</dt><dd id="h-last-event">—</dd></div>
+        <div><dt>Dashboard link</dt><dd id="h-link">—</dd></div>
+        <div><dt>ChatGPT connection (MCP)</dt><dd id="h-mcp">—</dd><dd id="h-mcp-note" class="note-line"></dd></div>
+        <div><dt>Tunnel</dt><dd id="h-tunnel">—</dd></div>
+      </dl>
+    </section>
+    <section id="delivery" class="card progress" aria-labelledby="delivery-title" hidden>
+      <div class="p-head">
+        <h2 id="delivery-title">Completion delivery</h2>
+        <span id="delivery-received" class="p-headline" role="status" aria-live="polite"></span>
+      </div>
+      <p id="delivery-blocker" class="p-inactive" hidden></p>
+      <ol id="delivery-stages" class="milestones" aria-label="Delivery stages"></ol>
+      <div id="delivery-note" class="muted small"></div>
+    </section>
+    <section id="counters" class="counters" hidden></section>
+    <section id="owner-summary" class="card owner-summary" aria-labelledby="os-title" hidden>
+      <div class="auto-head">
+        <h2 id="os-title">Project Summary</h2>
+        <span id="os-headline" class="state" role="status" aria-live="polite"></span>
+      </div>
+      <div class="os-grid">
+        <div><div class="auto-label">Execution</div><dl id="os-execution" class="os-dl"></dl></div>
+        <div><div class="auto-label">Latest outcome</div><dl id="os-outcome" class="os-dl"></dl></div>
+        <div><div class="auto-label">Automation &amp; progress</div><dl id="os-automation" class="os-dl"></dl></div>
+      </div>
+      <div id="os-decisions"></div>
+      <div id="os-risks" hidden></div>
+    </section>
+    <section id="auto-summary" class="card auto-summary" aria-labelledby="auto-title" hidden>
+      <div class="auto-head">
+        <h2 id="auto-title">Development Automation</h2>
+        <span id="auto-state" class="state" role="status" aria-live="polite"></span>
+        <span id="auto-cycles" class="auto-cycles muted"></span>
+      </div>
+      <ul id="auto-indicators" class="auto-indicators" aria-label="Automation components"></ul>
+      <p id="auto-review" class="auto-review"></p>
+      <p id="auto-attention" class="auto-attention" role="alert" hidden></p>
+      <div class="auto-assignment">
+        <div id="auto-assignment-heading" class="auto-label">Current assignment</div>
+        <div id="auto-assignment-title" class="auto-assignment-title"></div>
+        <div id="auto-assignment-meta" class="auto-assignment-meta muted"></div>
+      </div>
+      <details id="auto-details" class="auto-details">
+        <summary>Details</summary>
+        <dl id="auto-details-list" class="auto-details-list"></dl>
+      </details>
+    </section>
+        <section id="controls" class="controls diag-ctl" aria-label="Control summary">
+          <div id="ctl-milestone" class="ctl-milestone"></div>
+          <dl id="ctl-exec" class="os-dl"></dl>
+          <dl id="ctl-summary" class="os-dl ctl-summary"></dl>
+        </section>
+      </div>
+    </details>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <div id="start-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="st-title">
+    <form id="start-form" class="modal-box start-box" novalidate>
+      <h3 id="st-title">Start a task</h3>
+      <dl class="st-facts">
+        <div><dt>Project</dt><dd id="st-project"></dd></div>
+        <div><dt>Working directory</dt><dd id="st-dir" class="mono"></dd></div>
+        <div><dt>Branch</dt><dd id="st-branch"></dd></div>
+        <div><dt>Model · effort</dt><dd id="st-model"></dd></div>
+      </dl>
+      <div id="st-step1">
+        <label class="st-label" for="st-assignment">Assignment <span class="muted">(the complete instructions Claude Code receives)</span></label>
+        <textarea id="st-assignment" aria-describedby="st-assignment-error" rows="7" required></textarea>
+        <p id="st-assignment-error" class="st-error" role="alert" hidden></p>
+      </div>
+      <div id="st-action-box">
+        <strong id="st-action">Checking project review…</strong>
+        <p id="st-action-note" class="muted small" role="status"></p>
+        <details id="st-type-details">
+          <summary>Change task type</summary>
+        <div class="st-row">
+          <div><label class="st-label" for="st-number">Milestone number <span class="muted">(optional)</span></label>
+            <input id="st-number" aria-describedby="st-number-error" type="number" min="0" step="1" inputmode="numeric">
+        <p id="st-number-error" class="st-error" role="alert" hidden></p></div>
+          <div><label class="st-label" for="st-name">Milestone name <span class="muted">(optional)</span></label>
+            <input id="st-name" type="text" autocomplete="off"></div>
+        </div>
+        <label class="st-label" for="st-follows">Task type</label>
+        <select id="st-follows"></select>
+        <div id="st-correction-row" hidden>
+          <label class="st-label" for="st-reason">Verified failures this correction addresses</label>
+          <textarea id="st-reason" aria-describedby="st-reason-error" rows="2"></textarea>
+        <p id="st-reason-error" class="st-error" role="alert" hidden></p>
+        </div>
+        </details>
+      </div>
+      <div id="st-step2" hidden>
+        <h4>Review before launching</h4>
+        <p id="st-extraction-note" class="muted small"></p>
+        <dl id="st-extracted" class="st-review"></dl>
+        <details id="st-details">
+          <summary>Edit details</summary>
+        <label class="st-label" for="st-objective">Objective</label>
+        <input id="st-objective" aria-describedby="st-objective-error" type="text" required autocomplete="off">
+        <p id="st-objective-error" class="st-error" role="alert" hidden></p>
+        <label class="st-label" for="st-criteria">Measurable acceptance criteria</label>
+        <textarea id="st-criteria" aria-describedby="st-criteria-error" rows="3" required></textarea>
+        <p id="st-criteria-error" class="st-error" role="alert" hidden></p>
+
+        </details>
+        <dl id="st-review" class="st-review"></dl>
+        <details id="st-full-assignment">
+          <summary>Full assignment</summary>
+          <pre id="st-assignment-preview" class="detail prompt-text"></pre>
+        </details>
+      </div>
+      <p id="st-error" class="st-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button type="button" id="st-cancel">Cancel</button>
+        <button type="button" id="st-back" class="st-only2" hidden>Back</button>
+        <button type="submit" id="st-next" class="primary">Review assignment</button>
+        <button type="button" id="st-confirm" class="primary" hidden>Start task</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box">
+      <h3>Stop this execution?</h3>
+      <p><strong id="modal-project"></strong><br><span class="mono" id="modal-workspace"></span></p>
+      <p>Cancel execution <span class="mono" id="modal-exec"></span>? This will terminate the selected Claude Code task. Automation settings will not change, but this cancelled work will not automatically restart. Logs and partial evidence are kept.</p>
+      <p id="modal-error" class="st-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button id="modal-cancel">Keep running</button>
+        <button id="modal-confirm" class="danger">Stop Execution</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
