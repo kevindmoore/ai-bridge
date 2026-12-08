@@ -18,7 +18,7 @@ void main() {
   late HttpServer http;
   late HttpClient client;
   var owner = true;
-  const key = 'whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+  final key = 'whsec_${base64.encode(List<int>.filled(32, 0))}';
 
   Future<WebhookResponse> send(Uri u, Map<String, String> h, List<int> b) async {
     final j = jsonDecode(utf8.decode(b)) as Map;

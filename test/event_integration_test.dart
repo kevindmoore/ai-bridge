@@ -12,7 +12,7 @@ import 'support_review.dart';
 /// project), publication, webhook receipt, the event being read, the
 /// review decision, and authorized continuation. Project "demo" plays the
 /// newly registered project, "other" the established one.
-const _secret = 'whsec_AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=';
+final _secret = 'whsec_${base64.encode(List<int>.generate(32, (i) => i + 1))}';
 
 class _Receiver {
   final events = <Map>[];

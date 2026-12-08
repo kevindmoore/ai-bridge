@@ -15,7 +15,7 @@ const _chatgpt = {
   'channel': 'chatgpt',
   'access': 'remote',
 };
-const _secret = 'whsec_AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=';
+final _secret = 'whsec_${base64.encode(List<int>.generate(32, (i) => i + 1))}';
 
 class _Receiver {
   final events = <Map>[];

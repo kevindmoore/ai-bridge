@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 import 'support.dart';
 
-const _secret = 'whsec_AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=';
+final _secret = 'whsec_${base64.encode(List<int>.generate(32, (i) => i + 1))}';
 
 /// Two ChatGPT conversations (automations) subscribe to the same project and event name. Each registration is its own
 /// subscription with its own address; a request that names one never touches the other; a re-registration of the same
