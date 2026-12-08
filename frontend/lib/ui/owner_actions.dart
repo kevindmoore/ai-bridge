@@ -1054,7 +1054,27 @@ class _ProposalDecisionPageState extends State<ProposalDecisionPage> {
           final version = verified
               ? {'proposal_version': control['version']}
               : <String, dynamic>{};
+          final projectName =
+              c.overview.value?.projects
+                  .where((p) => p.id == project)
+                  .firstOrNull
+                  ?.name ??
+              project;
           Future<void> decide(String action) async {
+            // Approve (when still pending) and Reject ask first; Withdraw has its own dialog.
+            final needsConfirm =
+                action == 'reject' || (action == 'approve' && !approved);
+            if (needsConfirm &&
+                !await confirmProposalDecision(
+                  context,
+                  project,
+                  assignment,
+                  approve: action == 'approve',
+                  projectName: projectName,
+                )) {
+              return;
+            }
+            if (!mounted) return;
             final name = '${action}_proposal';
             await submit({
               'action': name,
@@ -1274,6 +1294,8 @@ class _ProposalDecisionPageState extends State<ProposalDecisionPage> {
                   child: const Text('Authorize exact assignment scope'),
                 ),
             ],
+            if (exact && !approved && c.canApprove)
+              paragraph(awaitingApprovalText),
             if (exact && (operations.isEmpty || covered || approved))
               // Always shown for an exact proposal; while a Bridge blocker stands it is disabled and the reason is
               // the paragraph above (never a missing button with no explanation).
@@ -1285,16 +1307,19 @@ class _ProposalDecisionPageState extends State<ProposalDecisionPage> {
                         text(object(control['next'])['blocked_by']).isEmpty
                     ? () => decide('approve')
                     : null,
-                child: Text(approved ? 'Check approved launch' : 'Approve'),
+                child: Text(
+                  approved ? 'Check approved launch' : 'Approve assignment',
+                ),
               ),
             if (exact && text(object(control['next'])['blocked_by']).isNotEmpty)
               paragraph(
                 'Approve is unavailable while the blocker above stands. ${text(object(control['next'])['actor']) == 'owner' ? 'This one is yours to resolve.' : 'Approving would not start it.'}',
               ),
             if (!approved && exact)
-              TextButton(
+              OutlinedButton(
+                key: const Key('reject-proposal'),
                 onPressed: writable ? () => decide('reject') : null,
-                child: const Text('Reject'),
+                child: const Text('Reject assignment'),
               ),
             if (exact)
               TextButton(
@@ -1333,6 +1358,230 @@ class _ProposalDecisionPageState extends State<ProposalDecisionPage> {
         },
       ),
     ),
+  );
+}
+
+const awaitingApprovalText =
+    'This assignment is waiting for your approval. Approving starts it; rejecting starts nothing.';
+
+/// The selected project's planned proposal when it is waiting for the owner's approval and this view may decide it
+/// (the Bridge reports assignment approval as available here), else null.
+Assignment? proposalAwaitingApproval(MonitorController c) {
+  final p = c.project, a = c.automation.value, x = a?.assignment;
+  if (p == null || a == null || a.project != p.id || x == null) return null;
+  if (x.id.isEmpty || x.state != 'planned') return null;
+  if (object(x.raw['approval'])['state'] != 'pending') return null;
+  return c.canApprove ? x : null;
+}
+
+/// Asks before approving or rejecting [assignment]; true when the owner confirmed.
+Future<bool> confirmProposalDecision(
+  BuildContext context,
+  String project,
+  Assignment assignment, {
+  required bool approve,
+  String? projectName,
+}) async {
+  final label = approve ? 'Approve assignment' : 'Reject assignment';
+  final display = (projectName != null && projectName.trim().isNotEmpty)
+      ? projectName.trim()
+      : project;
+  final technical = [
+    'Project: $project',
+    if (assignment.id.isNotEmpty) 'Proposal: ${assignment.id}',
+    if (assignment.predecessor.isNotEmpty) 'Follows: ${assignment.predecessor}',
+  ].join('\n');
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('proposal-decision-confirmation'),
+      title: Text('$label?'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$label for $display? ${approve ? 'Approving starts it.' : 'Rejecting starts nothing.'} '
+              'Review the full assignment first. Protected operations still need separate authorization.',
+            ),
+            const SizedBox(height: 8),
+            ExpansionTile(
+              key: const PageStorageKey('proposal-decision-technical-details'),
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Technical details'),
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(technical),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Go back'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(label),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Approve / Reject for a proposal waiting for the owner, shown in "What happens next" (the Next Assignment panel).
+/// Approve is the primary action; both ask first and use the same versioned approval action as the review page. A
+/// proposal that also needs protected-operation permission is decided on its review page instead.
+class ProposalApprovalButtons extends StatefulWidget {
+  const ProposalApprovalButtons({super.key, required this.c});
+  final MonitorController c;
+  @override
+  State<ProposalApprovalButtons> createState() => _ProposalApprovalButtonsState();
+}
+
+class _ProposalApprovalButtonsState extends State<ProposalApprovalButtons> {
+  final _sending = signal(false);
+  final _result = signal<({String project, String proposal, String text})?>(null);
+  MonitorController get c => widget.c;
+
+  @override
+  void dispose() {
+    _sending.dispose();
+    _result.dispose();
+    super.dispose();
+  }
+
+  Future<void> decide(
+    Assignment x,
+    Project project,
+    String version,
+    bool approve,
+  ) async {
+    if (!await confirmProposalDecision(
+      context,
+      project.id,
+      x,
+      approve: approve,
+      projectName: project.name,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    _sending.value = true;
+    _result.value = null;
+    final name = approve ? 'approve_proposal' : 'reject_proposal';
+    try {
+      final r = await c.mutate(
+        'approvals/${Uri.encodeComponent(project.id)}/controls',
+        {
+          'action': name,
+          'proposal_id': x.id,
+          'proposal_version': version,
+          'confirmation': '$name ${project.id} ${x.id}',
+        },
+        'decision',
+        localOnly: false,
+      );
+      if (mounted) {
+        _result.value = (
+          project: project.id,
+          proposal: x.id,
+          text: approve
+              ? journeyResult(r) ??
+                    text(
+                      r['launch_blocked_because'],
+                      text(r['launch_state'], 'Approval recorded.'),
+                    )
+              : 'Assignment rejected. Nothing was started.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        _result.value = (
+          project: project.id,
+          proposal: x.id,
+          text: 'Decision could not be confirmed: $e',
+        );
+      }
+    } finally {
+      if (mounted) _sending.value = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SignalBuilder(
+    builder: (context) {
+      final x = proposalAwaitingApproval(c), p = c.project;
+      final outcome = _result.value;
+      if (x == null || p == null) {
+        return outcome != null && p != null && outcome.project == p.id
+            ? paragraph(outcome.text)
+            : const SizedBox.shrink();
+      }
+      final control = object(c.scope.value?.raw['proposal_approval']);
+      final version = text(control['version']);
+      final verified =
+          c.scope.value?.project == p.id &&
+          control['proposal_id'] == x.id &&
+          version.isNotEmpty;
+      final operations =
+          object(x.raw['scope'])['protected_operations'] as List? ?? const [];
+      final needsPermission =
+          operations.isNotEmpty && !(verified && control['scope_covered'] == true);
+      final blocked =
+          verified && text(object(control['next'])['blocked_by']).isNotEmpty;
+      final sending = _sending.value;
+      final writable =
+          verified &&
+          c.connected.value &&
+          !c.busy.value &&
+          !sending &&
+          c.unreconciled.value.isEmpty;
+      final shownResult =
+          outcome != null && outcome.project == p.id && outcome.proposal == x.id
+          ? outcome.text
+          : '';
+      return Padding(
+        key: const Key('proposal-approval'),
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            paragraph(awaitingApprovalText),
+            if (needsPermission)
+              paragraph(
+                'It also needs permission for protected operations; use Review proposed assignment to decide both.',
+              ),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                FilledButton(
+                  key: const Key('next-approve'),
+                  onPressed: writable && !needsPermission && !blocked
+                      ? () => decide(x, p, version, true)
+                      : null,
+                  child: const Text('Approve assignment'),
+                ),
+                OutlinedButton(
+                  key: const Key('next-reject'),
+                  onPressed: writable ? () => decide(x, p, version, false) : null,
+                  child: const Text('Reject assignment'),
+                ),
+              ],
+            ),
+            if (sending) paragraph('Recording your decision…'),
+            if (shownResult.isNotEmpty) paragraph(shownResult),
+          ],
+        ),
+      );
+    },
   );
 }
 

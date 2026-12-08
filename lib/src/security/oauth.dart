@@ -14,6 +14,23 @@ const _consentTtl = Duration(minutes: 10);
 const _maxFailures = 5;
 const _lockout = Duration(minutes: 15);
 
+/// Limits on dynamic client registration, which anyone who reaches the
+/// tunnel may call: the store is rewritten on each registration and re-read
+/// on every `/mcp` request, so it must stay small.
+const maxRedirectUrisPerClient = 5;
+const maxRedirectUriBytes = 512;
+
+/// A registered client that never completed authorization (no code was ever
+/// exchanged for tokens) is removed after this long.
+const unauthorizedClientTtl = Duration(hours: 24);
+
+/// Authorization requests waiting on the consent page, held in memory.
+const maxPendingConsents = 64;
+
+/// The file `./bridge unlock` writes: the running server drops every
+/// passphrase failure and registration counted before its time.
+String oauthUnlockPath(String stateDir) => '$stateDir/oauth_unlock.json';
+
 class _PendingConsent {
   _PendingConsent(this.params, this.created);
   final Map<String, String> params;
@@ -54,13 +71,31 @@ class OAuthServer {
     required this.storePath,
     required this.passphrase,
     required this.allowedRedirectPrefixes,
-  }) {
+    String? unlockPath,
+    this.maxClients = 50,
+    this.maxRegistrationsPerWindow = 10,
+    this.registrationWindow = const Duration(minutes: 10),
+  }) : unlockPath = unlockPath ?? oauthUnlockPath(File(storePath).parent.path) {
     _load();
   }
 
   final String storePath;
   final OwnerPassphrase passphrase;
   final List<String> allowedRedirectPrefixes;
+
+  /// See [oauthUnlockPath]; written only by the local `./bridge unlock`.
+  final String unlockPath;
+
+  /// Registered clients kept at most. A new registration first replaces the
+  /// oldest client that holds no live token (never-authorized ones first);
+  /// clients holding live tokens are never replaced.
+  final int maxClients;
+
+  /// Registrations accepted per [registrationWindow], from anyone (requests
+  /// through the tunnel carry no trustworthy client address).
+  final int maxRegistrationsPerWindow;
+  final Duration registrationWindow;
+  final List<DateTime> _registrations = [];
 
   Map<String, Map<String, Object?>> _clients = {};
   Map<String, Map<String, Object?>> _access = {};
@@ -97,12 +132,37 @@ class OAuthServer {
     if (_clients.isEmpty) _approved.clear();
   }
 
+  bool _liveToken(Map<String, Object?> t, DateTime now) =>
+      DateTime.parse(t['expires'] as String).isAfter(now);
+
+  /// Whether [clientId] holds an unexpired access or refresh token, or an
+  /// unexpired authorization code waiting to be exchanged.
+  bool _clientInUse(String clientId, DateTime now) =>
+      _access.values.any(
+        (t) => t['client_id'] == clientId && _liveToken(t, now),
+      ) ||
+      _refresh.values.any(
+        (t) => t['client_id'] == clientId && _liveToken(t, now),
+      ) ||
+      _codes.values.any((c) => c.clientId == clientId && c.expires.isAfter(now));
+
+  /// Removes clients that never completed authorization within
+  /// [unauthorizedClientTtl]. A client in use is never removed.
+  void _expireClients(DateTime now) {
+    _codes.removeWhere((_, c) => !c.expires.isAfter(now));
+    final cutoff = now.subtract(unauthorizedClientTtl);
+    _clients.removeWhere((id, c) {
+      if (c['authorized_at'] != null || _clientInUse(id, now)) return false;
+      final created = DateTime.tryParse('${c['created']}');
+      return created == null || created.isBefore(cutoff);
+    });
+  }
+
   void _save() {
     final now = DateTime.now().toUtc();
-    bool live(Map<String, Object?> t) =>
-        DateTime.parse(t['expires'] as String).isAfter(now);
-    _access.removeWhere((_, t) => !live(t));
-    _refresh.removeWhere((_, t) => !live(t));
+    _access.removeWhere((_, t) => !_liveToken(t, now));
+    _refresh.removeWhere((_, t) => !_liveToken(t, now));
+    _expireClients(now);
     writePrivateFile(
       storePath,
       const JsonEncoder.withIndent('  ').convert({
@@ -210,6 +270,21 @@ class OAuthServer {
 
   Future<void> handleRegister(HttpRequest req, String body) async {
     _reloadIfChanged();
+    if (_registrationLimited()) {
+      log('Refused OAuth client registration: rate limit reached.');
+      req.response.headers.set(
+        'Retry-After',
+        '${registrationWindow.inSeconds}',
+      );
+      return _json(
+        req,
+        429,
+        _err(
+          'temporarily_unavailable',
+          'Too many client registrations. Try again later.',
+        ),
+      );
+    }
     final Object? j;
     try {
       j = jsonDecode(body);
@@ -227,16 +302,44 @@ class OAuthServer {
         _err('invalid_client_metadata', 'Body must be an object.'),
       );
     }
-    final uris =
-        (j['redirect_uris'] as List?)?.whereType<String>().toList() ?? [];
-    if (uris.isEmpty) {
+    final rawUris = j['redirect_uris'];
+    if (rawUris is! List) {
+      return _json(
+        req,
+        400,
+        _err('invalid_redirect_uri', 'redirect_uris must be an array of URIs.'),
+      );
+    }
+    final uris = rawUris.whereType<String>().toList();
+    if (uris.isEmpty || uris.length != rawUris.length) {
       return _json(
         req,
         400,
         _err('invalid_redirect_uri', 'redirect_uris required.'),
       );
     }
+    if (uris.length > maxRedirectUrisPerClient) {
+      return _json(
+        req,
+        400,
+        _err(
+          'invalid_redirect_uri',
+          'At most $maxRedirectUrisPerClient redirect_uris per client.',
+        ),
+      );
+    }
     for (final u in uris) {
+      if (utf8.encode(u).length > maxRedirectUriBytes) {
+        log('Rejected client registration with an oversized redirect URI.');
+        return _json(
+          req,
+          400,
+          _err(
+            'invalid_redirect_uri',
+            'A redirect URI may be at most $maxRedirectUriBytes bytes.',
+          ),
+        );
+      }
       if (!_redirectAllowed(u)) {
         log('Rejected client registration with redirect URI $u');
         return _json(
@@ -249,12 +352,36 @@ class OAuthServer {
         );
       }
     }
+    final rawName = j['client_name'];
+    if (rawName != null && rawName is! String) {
+      return _json(
+        req,
+        400,
+        _err('invalid_client_metadata', 'client_name must be a string.'),
+      );
+    }
+    final now = DateTime.now().toUtc();
+    _expireClients(now);
+    if (!_makeRoomForClient(now)) {
+      log('Refused OAuth client registration: $maxClients clients in use.');
+      return _json(
+        req,
+        429,
+        _err(
+          'temporarily_unavailable',
+          'This bridge has no room for another client. The owner can '
+              'disconnect clients with ./bridge revoke-all.',
+        ),
+      );
+    }
+    _registrations.add(now);
     final clientId = 'client_${randomToken(16)}';
-    final name = (j['client_name'] as String?) ?? 'unnamed client';
+    var name = rawName ?? 'unnamed client';
+    if (name.length > 100) name = name.substring(0, 100);
     _clients[clientId] = {
-      'client_name': name.length > 100 ? name.substring(0, 100) : name,
+      'client_name': name,
       'redirect_uris': uris,
-      'created': DateTime.now().toUtc().toIso8601String(),
+      'created': now.toIso8601String(),
     };
     _save();
     log('Registered OAuth client $clientId ($name).');
@@ -267,6 +394,40 @@ class OAuthServer {
       'token_endpoint_auth_method': 'none',
       'client_id_issued_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
     });
+  }
+
+  /// Ensures there is room for one more client: removes the oldest clients
+  /// not in use (never-authorized ones first) until fewer than [maxClients]
+  /// remain. False when every remaining client is in use.
+  bool _makeRoomForClient(DateTime now) {
+    if (_clients.length < maxClients) return true;
+    final replaceable =
+        _clients.entries.where((e) => !_clientInUse(e.key, now)).toList()
+          ..sort((a, b) {
+            final authorized = (a.value['authorized_at'] != null ? 1 : 0)
+                .compareTo(b.value['authorized_at'] != null ? 1 : 0);
+            if (authorized != 0) return authorized;
+            final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+            final ca = DateTime.tryParse('${a.value['created']}') ?? epoch;
+            final cb = DateTime.tryParse('${b.value['created']}') ?? epoch;
+            return ca.compareTo(cb);
+          });
+    for (final e in replaceable) {
+      if (_clients.length < maxClients) break;
+      _clients.remove(e.key);
+      _consents.removeWhere((_, c) => c.params['client_id'] == e.key);
+      log('Removed OAuth client ${e.key} (not in use) to make room.');
+    }
+    return _clients.length < maxClients;
+  }
+
+  bool _registrationLimited() {
+    final cutoff = DateTime.now().toUtc().subtract(registrationWindow);
+    final cleared = _unlockedAt();
+    _registrations.removeWhere(
+      (t) => t.isBefore(cutoff) || (cleared != null && !t.isAfter(cleared)),
+    );
+    return _registrations.length >= maxRegistrationsPerWindow;
   }
 
   bool _redirectAllowed(String uri) {
@@ -283,6 +444,7 @@ class OAuthServer {
   }
 
   Future<void> handleAuthorizeGet(HttpRequest req, String base) async {
+    _reloadIfChanged();
     final q = req.uri.queryParameters;
     final client = _clients[q['client_id']];
     final redirect = q['redirect_uri'];
@@ -322,11 +484,22 @@ class OAuthServer {
       });
     }
     _expireConsents();
+    // Anyone with a registered client can open this page: keep at most
+    // [maxPendingConsents] requests, dropping the oldest.
+    while (_consents.length >= maxPendingConsents) {
+      _consents.remove(_consents.keys.first);
+    }
     final requestId = randomToken(24);
-    _consents[requestId] = _PendingConsent(
-      Map<String, String>.from(q),
-      DateTime.now().toUtc(),
-    );
+    _consents[requestId] = _PendingConsent({
+      for (final k in const [
+        'client_id',
+        'redirect_uri',
+        'state',
+        'code_challenge',
+        'resource',
+      ])
+        if (q[k] != null) k: q[k]!,
+    }, DateTime.now().toUtc());
     final host = Uri.parse(redirect).host;
     final locked = _lockedOut();
     final body =
@@ -335,8 +508,12 @@ class OAuthServer {
 ChatGPT ↔ AI Bridge. Approving lets it read STATUS.md and project
 context and <strong>start Claude Code tasks that edit your approved
 projects</strong>.</p>
-<p class="muted">Redirects to: ${_esc(host)}</p>
-${locked ? '<p class="err">Too many failed attempts. Try again in 15 minutes.</p>' : ''}
+<p class="muted">Client ID: <code>${_esc(q['client_id']!)}</code><br>
+Registered: ${_esc(_registeredText(client['created']))}<br>
+Redirects to: ${_esc(host)}</p>
+<p class="muted">Approve only a client you connected yourself just now. If
+this client was registered before you started connecting, choose Deny.</p>
+${locked ? '<p class="err">Too many failed attempts. Try again in 15 minutes, or run <code>./bridge unlock</code> on the bridge\'s Mac.</p>' : ''}
 <form method="post" action="/oauth/authorize">
   <input type="hidden" name="request_id" value="$requestId">
   <label>Bridge owner passphrase
@@ -391,7 +568,9 @@ ${locked ? '<p class="err">Too many failed attempts. Try again in 15 minutes.</p
         429,
         _page(
           'Locked',
-          '<p class="err">Too many failed attempts. Try again in 15 minutes.</p>',
+          '<p class="err">Too many failed attempts. Try again in 15 '
+              'minutes, or run <code>./bridge unlock</code> on the '
+              'bridge\'s Mac.</p>',
         ),
       );
     }
@@ -463,6 +642,9 @@ ${locked ? '<p class="err">Too many failed attempts. Try again in 15 minutes.</p
           );
         }
         _lastCodeExchangeAt = DateTime.now().toUtc();
+        // Authorization completed: the client no longer expires unused.
+        _clients[entry.clientId]?['authorized_at'] ??= _lastCodeExchangeAt!
+            .toIso8601String();
         return _json(req, 200, _issue(entry.clientId));
       case 'refresh_token':
         final key = sha256Hex(f['refresh_token'] ?? '');
@@ -482,6 +664,9 @@ ${locked ? '<p class="err">Too many failed attempts. Try again in 15 minutes.</p
         }
         _refresh.remove(key);
         _lastRefreshOkAt = DateTime.now().toUtc();
+        // A client from before authorized_at was recorded.
+        _clients[t['client_id']]?['authorized_at'] ??= _lastRefreshOkAt!
+            .toIso8601String();
         return _json(req, 200, _issue(t['client_id'] as String));
       default:
         return _json(
@@ -529,11 +714,39 @@ ${locked ? '<p class="err">Too many failed attempts. Try again in 15 minutes.</p
 
   int _recentFailures() {
     final cutoff = DateTime.now().toUtc().subtract(_lockout);
-    _failures.removeWhere((t) => t.isBefore(cutoff));
+    final cleared = _unlockedAt();
+    _failures.removeWhere(
+      (t) => t.isBefore(cutoff) || (cleared != null && !t.isAfter(cleared)),
+    );
     return _failures.length;
   }
 
+  /// Five wrong passphrases within 15 minutes, from anyone, lock the
+  /// consent page and the remote dashboard sign-in for everyone. Requests
+  /// through the tunnel carry no trustworthy client address, so the count
+  /// is global; `./bridge unlock` ([unlock]) on the Mac ends it early.
   bool _lockedOut() => _recentFailures() >= _maxFailures;
+
+  /// When `./bridge unlock` last ran, or null.
+  DateTime? _unlockedAt() {
+    try {
+      final f = File(unlockPath);
+      if (!f.existsSync()) return null;
+      final j = jsonDecode(f.readAsStringSync());
+      return j is Map ? DateTime.tryParse('${j['unlocked_at']}') : null;
+    } on Object {
+      return null; // Unreadable or being replaced: nothing is cleared.
+    }
+  }
+
+  /// Clears the passphrase lockout and the registration rate limit, for the
+  /// running server too: it drops every failure and registration counted
+  /// before this moment at its next check. Local only: it writes a file in
+  /// the private state directory, and no network endpoint calls it.
+  void unlock() => writePrivateFile(
+    unlockPath,
+    jsonEncode({'unlocked_at': DateTime.now().toUtc().toIso8601String()}),
+  );
 
   /// The owner passphrase check for other login pages (the remote
   /// dashboard). It shares the consent page's failure count and lockout,
@@ -634,6 +847,25 @@ label{display:block;margin:1rem 0} input[type=password]{display:block;width:100%
 button.secondary{background:#fff;color:#1d1d1f}
 @media (prefers-color-scheme: dark){body{background:#111;color:#eee}.muted{color:#aaa}button.secondary{background:#222;color:#eee}}
 </style></head><body><h1>${_esc(title)}</h1>$body</body></html>''';
+
+  /// "2026-12-08 16:20 UTC (3 minutes ago)", so a client registered long
+  /// before the owner started connecting stands out.
+  static String _registeredText(Object? created) {
+    final at = DateTime.tryParse('$created')?.toUtc();
+    if (at == null) return 'unknown';
+    String two(int n) => n.toString().padLeft(2, '0');
+    final age = DateTime.now().toUtc().difference(at);
+    String ago(int n, String unit) => '$n $unit${n == 1 ? '' : 's'} ago';
+    final relative = age.inMinutes < 1
+        ? 'just now'
+        : age.inHours < 1
+        ? ago(age.inMinutes, 'minute')
+        : age.inDays < 1
+        ? ago(age.inHours, 'hour')
+        : ago(age.inDays, 'day');
+    return '${at.year}-${two(at.month)}-${two(at.day)} '
+        '${two(at.hour)}:${two(at.minute)} UTC ($relative)';
+  }
 
   static String _esc(String s) => s
       .replaceAll('&', '&amp;')

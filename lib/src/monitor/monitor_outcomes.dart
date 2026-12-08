@@ -281,13 +281,14 @@ final _nameFilter = RegExp(r"""--(?:plain-)?name[ =]("[^"]*"|'[^']*'|\S+)""");
 /// unfiltered run covers them.
 Map<String, Object?> testScope(String command, {String? startCwd, String? projectRoot}) {
   final code = _shellCode(command);
-  if (code == null)
+  if (code == null) {
     return {
       'files': ['(unproven shell scope)'],
       'dirs': <String>[],
       'name': null,
       'known': false,
     };
+  }
   // Analyzer arguments and edited file names are not executed test coverage.
   final runs = RegExp(
     // Leading `NAME=value` assignments (`ATA_OUT=$PWD/x flutter test file`) belong to the runner's statement; without them
@@ -312,13 +313,14 @@ Map<String, Object?> testScope(String command, {String? startCwd, String? projec
       .replaceAll(RegExp(r'\s(?:\d?>>?|<)(?:&\d+|\s*\S+)'), '')
       .replaceAll(RegExp(r'--(?:file-)?reporter[ =]\S+'), '')
       .replaceAllMapped(RegExp(r'\$\{?([A-Za-z_]\w*)\}?'), (v) => known[v[1]] ?? v[0]!);
-  if (runs.length > 1 || runs.any((r) => arguments(r).contains(r'$')))
+  if (runs.length > 1 || runs.any((r) => arguments(r).contains(r'$'))) {
     return {
       'files': ['(unproven shell scope)'],
       'dirs': <String>[],
       'name': null,
       'known': false,
     };
+  }
   command = runs.isEmpty ? code : arguments(runs.single);
   final files = _testFile
       .allMatches(command)
@@ -860,8 +862,9 @@ String? _shellCode(String command) {
   for (final line in command.split('\n')) {
     if (pending.isNotEmpty) {
       final doc = pending.first;
-      if ((doc.tabs ? line.replaceFirst(RegExp(r'^\t+'), '') : line) == doc.end)
+      if ((doc.tabs ? line.replaceFirst(RegExp(r'^\t+'), '') : line) == doc.end) {
         pending.removeAt(0);
+      }
       continue;
     }
     lines.add(line);
@@ -992,8 +995,9 @@ Map<String, Object?>? analyzerObservation(
       '--no-fatal-infos',
       '--fatal-warnings',
       '--no-fatal-warnings',
-    ].contains(word))
+    ].contains(word)) {
       continue;
+    }
     if (!RegExp(r'^[a-zA-Z0-9_./-]+$').hasMatch(word) ||
         word.startsWith('-') ||
         word.startsWith('/')) {
@@ -1106,8 +1110,9 @@ bool _analyzerScopeCovers(Map failure, Map pass) {
       // without a resolved directory still needs the same literal one.
       (!(failure['resolved'] == true && pass['resolved'] == true) &&
           failure['cwd'] != pass['cwd']) ||
-      pass['status'] != 'passed')
+      pass['status'] != 'passed') {
     return false;
+  }
   final paths = (pass['paths'] as List).cast<String>();
   return (failure['paths'] as List).cast<String>().every(
     (p) => paths.any(

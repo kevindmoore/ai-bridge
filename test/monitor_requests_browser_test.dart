@@ -7,16 +7,19 @@ import 'dart:io';
 import 'package:ai_bridge/bridge.dart';
 import 'package:test/test.dart';
 
+import 'support.dart';
 import 'support_cdp.dart';
 import 'support_review.dart';
 
 /// A phone (390x844) and a desktop (1400x1000) sign in to a candidate Monitor bundle against a real
-/// Bridge with a running task and three waiting requests: the Requests section shows the running task
+/// Bridge with a running task and three waiting requests: the running request is shown in the task summary
 /// apart from the waiting rows; Cancel request on the MIDDLE row asks first, names it, cancels exactly
-/// it and keeps the running task and the other two; Undo restores it. Requires
-/// `MONITOR_CANDIDATE_WEB_ROOT`; screenshots go to `REQUESTS_SCREEN_EVIDENCE`.
+/// it and keeps the running task and the other two; Undo restores it. Runs against the real Flutter Monitor
+/// build (`web/monitor_flutter`, or `MONITOR_CANDIDATE_WEB_ROOT` naming another build directory); screenshots go
+/// to `REQUESTS_SCREEN_EVIDENCE`.
 void main() {
-  final root = Platform.environment['MONITOR_CANDIDATE_WEB_ROOT'];
+  final root =
+      Platform.environment['MONITOR_CANDIDATE_WEB_ROOT'] ?? builtMonitorWebRoot;
   for (final (label, width, height) in [
     ('390', 390, 844),
     ('desktop', 1400, 1000),
@@ -186,7 +189,7 @@ void _requestScreens(String? root, String label, int width, int height) {
         "(()=>{document.querySelector('input[name=passphrase]').value=${jsonEncode(password)};document.querySelector('form').requestSubmit();return true;})()",
       );
       await c.waitFor("location.pathname==='/monitor'");
-      await c.navigate('$front/monitor/preview/');
+      await c.navigate('$front/monitor/');
       await c.waitFor(
         "(document.querySelector('flt-semantics-placeholder')?.click(), document.querySelectorAll('flt-semantics').length > 3)",
         timeout: const Duration(seconds: 60),
@@ -207,7 +210,8 @@ void _requestScreens(String? root, String label, int width, int height) {
       await waitText('Waiting (3)');
       await shotTo('requests_01_list_$label');
       final listed = await pageText();
-      expect(listed, contains('In progress now'));
+      // The running request is already shown as the current task in the summary, not duplicated under Requests.
+      expect(listed, contains('Started from your request: Running task'));
       for (final t in titles) {
         expect(listed, contains(t));
       }
@@ -261,7 +265,7 @@ void _requestScreens(String? root, String label, int width, int height) {
     },
     timeout: const Timeout(Duration(minutes: 6)),
     skip: root == null
-        ? 'set MONITOR_CANDIDATE_WEB_ROOT to a candidate build'
+        ? 'build the Monitor first: dart run tool/build_monitor.dart'
         : false,
   );
 }

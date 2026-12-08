@@ -53,11 +53,16 @@ void main() {
         expect(sandbox['enabled'], true);
         expect(sandbox['failIfUnavailable'], true);
         expect(sandbox['allowUnsandboxedCommands'], false);
+        // Git's own config is readable (git status needs it), never writable.
         expect((sandbox['filesystem'] as Map)['allowRead'], [
           tp.projectDir,
           extra.path,
+          ...gitConfigReadPaths(),
         ]);
-        expect((sandbox['filesystem'] as Map)['denyWrite'], [extra.path]);
+        expect((sandbox['filesystem'] as Map)['denyWrite'], [
+          extra.path,
+          ...gitConfigReadPaths(),
+        ]);
         for (final path in [
           '/',
           Platform.environment['HOME']!,

@@ -1,4 +1,4 @@
-// DOM builders for the Claude Code Monitor. Every value from an execution
+// DOM builders for the AI Bridge Monitor. Every value from an execution
 // is inserted with textContent (never innerHTML), so log text cannot inject
 // markup or script.
 'use strict';

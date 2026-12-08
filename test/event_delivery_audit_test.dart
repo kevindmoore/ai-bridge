@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:ai_bridge/bridge.dart';
 import 'package:ai_bridge/src/log.dart' as bridge_log;
-import 'package:ai_bridge/src/review/completion_events.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

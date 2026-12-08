@@ -80,8 +80,9 @@ String? retainedEvidenceProblem(Execution e, Map<String, Object?> record) {
       return 'Historical failed or unknown checks require complete verified resolution links.';
     }
   }
-  if ((review['open_issues'] as List? ?? const []).isNotEmpty)
+  if ((review['open_issues'] as List? ?? const []).isNotEmpty) {
     return 'Open engineering defects require correction; a rejected candidate does not erase them.';
+  }
   final errors = record['errors'] as Map? ?? const {};
   if ((v['unresolved_checks_failed'] ?? v['checks_failed']) != 0 ||
       (v['unresolved_checks_unknown'] ?? v['checks_unknown']) != 0 ||
@@ -124,8 +125,9 @@ String engineeringOutcome(Execution e, Map<String, Object?> record) {
   if (validRejectedExperiment(e, record)) return 'valid_rejected_experiment';
   final review = record['review'] as Map? ?? const {};
   if (review['status'] == 'needs_correction') return 'defective_work';
-  if (review['status'] == 'reviewed' && review['acceptance_met'] == true)
+  if (review['status'] == 'reviewed' && review['acceptance_met'] == true) {
     return 'milestone_achieved';
+  }
   return 'unclassified_review';
 }
 
@@ -227,8 +229,9 @@ bool reviewEvidenceMatches(
   Map<String, Object?> record,
   Object? expected,
 ) {
-  if (expected == null || expected == Execution.reviewEvidenceIdentity(record))
+  if (expected == null || expected == Execution.reviewEvidenceIdentity(record)) {
     return true;
+  }
   for (final a
       in (record['review_amendments'] as List? ?? const []).whereType<Map>()) {
     final previous = a['previous_review'];
@@ -237,20 +240,23 @@ bool reviewEvidenceMatches(
         previous['status'] != 'needs_correction' ||
         previous['acceptance_met'] != false ||
         previous['architecture_concerns'] != true ||
-        previous['user_decision_required'] == true)
+        previous['user_decision_required'] == true) {
       continue;
+    }
     if (canonicalSha256(record['review']) !=
         canonicalSha256({
           ...previous,
           'architecture_concerns': false,
-        }))
+        })) {
       continue;
+    }
     final prior = Execution.reviewEvidenceIdentity({
       ...record,
       'review': previous,
     });
-    if (prior == expected && prior == a['previous_evidence_identity'])
+    if (prior == expected && prior == a['previous_evidence_identity']) {
       return true;
+    }
   }
   // Classifying the SAME unmodified review as a valid rejected experiment (its evidence contract verified by the Bridge) only
   // adds the disposition: every other bound fact is exactly what the proposal was saved against. Anything else changed => stale.
@@ -259,8 +265,9 @@ bool reviewEvidenceMatches(
       expected ==
           Execution.reviewEvidenceIdentity(
             {...record}..remove('review_disposition'),
-          ))
+          )) {
     return true;
+  }
   for (final rec
       in (record['evidence_reconciliations'] as List? ?? const [])
           .whereType<Map>()) {
@@ -466,8 +473,9 @@ class CompletionStore {
   Future<void> reclassify(Execution e, {bool force = false}) async {
     final before = read(e);
     if (before == null ||
-        !force && before['classifier'] == evidenceClassifier)
+        !force && before['classifier'] == evidenceClassifier) {
       return;
+    }
     if (before.containsKey('facts_error')) return;
     final Map<String, Object?> f;
     try {
@@ -794,11 +802,12 @@ class CompletionStore {
         }
         return;
       }
-      if (previous != null)
+      if (previous != null) {
         r['post_review_history'] = [
           ...(r['post_review_history'] as List? ?? []),
           previous,
         ];
+      }
       r['post_review'] = decision;
     });
   }
@@ -823,11 +832,12 @@ class CompletionStore {
         }
         return;
       }
-      if (before != null)
+      if (before != null) {
         r['review_disposition_history'] = [
           ...(r['review_disposition_history'] as List? ?? []),
           before,
         ];
+      }
       r['review_disposition'] = disposition;
     });
   }
@@ -861,8 +871,9 @@ class CompletionStore {
     final chain = verificationRuns(manager, e, reviewAt);
     if (!chain.runs.any((x) => x.id == successor.id) ||
         chain.beyond != null ||
-        manager.recent(e.projectId, limit: 1).firstOrNull?.id != chain.runs.last.id)
+        manager.recent(e.projectId, limit: 1).firstOrNull?.id != chain.runs.last.id) {
       return 'The project moved on past the verification run ${successor.id}${chain.beyond == null ? '' : ' (${chain.beyond!.id} follows the verification chain)'}; only the latest work can supply evidence.';
+    }
     return null;
   }
 
@@ -923,10 +934,11 @@ class CompletionStore {
     List<Map<String, Object?>> successorBindings = const [],
   }) {
     final record = read(e);
-    if (record == null || isActive(e.state) || !isFinishedWork(e))
+    if (record == null || isActive(e.state) || !isFinishedWork(e)) {
       throw StateError(
         'Reconciliation requires the latest finished execution without an active task or occupying successor.',
       );
+    }
     final moved = reconciliationMovedOn(e, successor: verificationSuccessor);
     if (moved != null) throw StateError(moved);
     final changes = {
@@ -961,25 +973,29 @@ class CompletionStore {
     required String reason,
     required Map<String, Object?> caller,
   }) {
-    if (id.trim().isEmpty || reason.trim().length < 20)
+    if (id.trim().isEmpty || reason.trim().length < 20) {
       throw StateError(
         'An audit identity and evidence-based reason are required.',
       );
+    }
     Map<String, Object?>? audit;
     _update(e, (r) {
-      if (Execution.reviewEvidenceIdentity(r) != preview['record_identity'])
+      if (Execution.reviewEvidenceIdentity(r) != preview['record_identity']) {
         throw StateError('Review or derived evidence changed; preview again.');
+      }
       final successorId = preview['verification_successor'] as String?;
       if (reconciliationMovedOn(
             e,
             successor: successorId == null ? null : manager.get(successorId),
           ) !=
-          null)
+          null) {
         throw StateError('The project moved on; reconciliation is stale.');
+      }
       final changes = preview['changes'] as Map;
       for (final k in changes.keys) {
-        if (!classifiedFields.contains(k))
+        if (!classifiedFields.contains(k)) {
           throw StateError('Only derived classifications can be reconciled.');
+        }
       }
       audit = {
         'id': id,
@@ -1038,15 +1054,17 @@ class CompletionStore {
         manager
             .recent(e.projectId, limit: 100000)
             .any((x) => x.followsExecutionId == e.id) ||
-        manager.recent(e.projectId, limit: 100000).firstOrNull?.id != e.id)
+        manager.recent(e.projectId, limit: 100000).firstOrNull?.id != e.id) {
       throw StateError(
         'The project moved on; an amended review cannot affect existing or active successors.',
       );
+    }
     if (review['at'] != expectedReviewAt ||
-        Execution.reviewEvidenceIdentity(record) != expectedIdentity)
+        Execution.reviewEvidenceIdentity(record) != expectedIdentity) {
       throw StateError(
         'The exact review or evidence changed; refresh before amending.',
       );
+    }
     if (review['status'] != 'needs_correction' ||
         review['acceptance_met'] != false ||
         review['architecture_concerns'] != true ||
@@ -1059,10 +1077,11 @@ class CompletionStore {
         (scope['docs'] as int? ?? 0) < 1 ||
         (record['verification'] as Map?)?['evidence_finalized'] != true ||
         reason.trim().length < 20 ||
-        amendmentId.trim().isEmpty)
+        amendmentId.trim().isEmpty) {
       throw StateError(
         'Only an evidenced documentation-only correction with a mistaken architecture flag can use this amendment.',
       );
+    }
     final amendment = {
       'id': amendmentId,
       'kind': 'clear_documentation_architecture_hold',

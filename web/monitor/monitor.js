@@ -1,4 +1,4 @@
-// Claude Code Monitor controller. One bridge-wide event stream (execution
+// AI Bridge Monitor controller. One bridge-wide event stream (execution
 // list, MCP activity) and one per-execution stream (log events, summaries).
 // Every fetch is guarded so a stale response never overwrites newer state,
 // and each panel re-renders only when its own section of the summary changed.

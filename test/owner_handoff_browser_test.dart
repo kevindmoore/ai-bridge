@@ -48,7 +48,8 @@ void main() {
       );
       server.monitor = MonitorRoutes(
         service: h.monitor,
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
+        htmlRoot: htmlMonitorRoot,
         port: () => server.port,
         allowLaunch: true,
         launch: (project, args) async => (await h.tools.runOwnerTask({
@@ -65,7 +66,7 @@ void main() {
         h.dispose();
       });
       await chrome.navigate(
-        'http://127.0.0.1:${server.port}/monitor#exec=${root.id}',
+        'http://127.0.0.1:${server.port}/monitor/html/#exec=${root.id}',
       );
       await chrome.waitFor(
         "document.getElementById('rn-explanations').textContent.includes('Authenticate the fixture source records')",

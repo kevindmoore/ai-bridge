@@ -528,8 +528,9 @@ class OwnerDecisionCenter {
         .toList();
     if (items.length < 2 ||
         items.length != raw.length ||
-        items.map((o) => '${o['id']}'.trim()).toSet().length != items.length)
+        items.map((o) => '${o['id']}'.trim()).toSet().length != items.length) {
       return null;
+    }
     final recommended = (summary['recommendation'] as Map?)?['option_id'];
     String detail(Map o, String key) => '${o[key] ?? ''}'.trim();
     return [
@@ -665,8 +666,9 @@ class OwnerDecisionCenter {
     if (firstLabel.length > maxProseOptionLabel ||
         secondLabel.length > maxProseOptionLabel ||
         firstLabel.contains(': ') ||
-        secondLabel.split(RegExp(r'\s+')).length < 3)
+        secondLabel.split(RegExp(r'\s+')).length < 3) {
       return const [];
+    }
     return [
       {
         'id': '1',

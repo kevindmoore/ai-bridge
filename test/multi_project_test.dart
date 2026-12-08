@@ -790,21 +790,19 @@ void main() {
       expect((byId['demo']!['config'] as Map)['effort'], 'medium');
       expect((byId['other']!['control'] as Map)['automation_state'], 'stopped');
       expect((byId['demo']!['control'] as Map)['automation_state'], 'enabled');
-      // One page, one script: no project is named in the front end.
-      for (final f in [
-        'index.html',
-        'layout.js',
-        'automation.js',
-        'monitor.js',
-      ]) {
-        final src = File('web/monitor/$f').readAsStringSync();
-        expect(src, isNot(contains('acme-app')), reason: f);
-        expect(src, isNot(contains('/Users/')), reason: f);
+      // One app driven by data: no project is named in the Flutter Monitor.
+      final sources = Directory('frontend/lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .toList();
+      expect(sources, isNotEmpty);
+      for (final f in [...sources, File('frontend/web/index.html')]) {
+        final src = f.readAsStringSync();
+        expect(src, isNot(contains('acme-app')), reason: f.path);
+        // A real home path, not the pattern the app uses to hide such paths.
+        expect(src, isNot(contains(RegExp(r'/Users/[A-Za-z]'))), reason: f.path);
       }
-      expect(
-        File('web/monitor/index.html').readAsStringSync(),
-        contains('layout.js'),
-      );
     });
   });
 

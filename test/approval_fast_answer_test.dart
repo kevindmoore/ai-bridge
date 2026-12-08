@@ -151,7 +151,7 @@ void main() {
           retryDelay: Duration.zero,
           lookup: (_, _) async => (uid: 501, conclusive: true),
         ),
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
         port: () => server.port,
       );
       await server.start();

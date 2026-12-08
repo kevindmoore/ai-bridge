@@ -257,6 +257,7 @@ class RelayManager {
       return;
     }
     final existing = await runningPid(config);
+    if (_stopped) return;
     if (existing != null && state()['signature'] == settings.signature) {
       _pid = existing;
       _startedAt =
@@ -272,6 +273,7 @@ class RelayManager {
       }
       await _start();
     }
+    if (_stopped) return;
     _health = Timer.periodic(healthEvery, (_) => _check());
     _probeTimer = Timer.periodic(probeEvery, (_) => probeNow());
   }
@@ -281,6 +283,8 @@ class RelayManager {
     // deletes the record) is healthy and holds the VPS port. Starting another can only be refused ("port still held"), in a
     // loop that never settles while the real relay carries traffic. Adopt it instead.
     final orphan = await orphanRelayPid(config);
+    // Shut down meanwhile (a reconnect overlapping shutdown): start nothing.
+    if (_stopped) return;
     if (orphan != null) {
       _pid = orphan;
       _startedAt = DateTime.now().toUtc();
@@ -311,6 +315,12 @@ class RelayManager {
       includeParentEnvironment: false,
       mode: ProcessStartMode.detached,
     );
+    if (_stopped) {
+      // shutdown() ran while ssh was starting and could not see it: end it
+      // here, or it would outlive the bridge holding the VPS port.
+      Process.killPid(p.pid, ProcessSignal.sigterm);
+      return;
+    }
     _pid = p.pid;
     _startedAt = DateTime.now().toUtc();
     _pidFile.writeAsStringSync('${p.pid}');

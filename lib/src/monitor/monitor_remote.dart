@@ -21,14 +21,21 @@ const _maxLoginBody = 4 * 1024;
 ///   hostname, proxied by Caddy over HTTPS. The local listener is never
 ///   exposed.
 /// - Login is the bridge owner passphrase (the one the OAuth consent page
-///   asks for), with the same shared failure lockout.
+///   asks for), with the same shared failure lockout (`./bridge unlock`
+///   ends it).
 /// - A session is a random 256-bit token in a `__Host-` cookie; only its
 ///   SHA-256 is stored. It lasts as long as an OAuth refresh token, ends at
 ///   sign-out, and every session ends when the passphrase changes.
-/// - General controls stay read-only remotely. Verified owners may submit
-///   versioned decisions and exact assignment/scope/evaluation approvals
-///   through the Approval Center; explicit viewers remain read-only.
-///   Task creation, automation and autonomy controls stay local.
+/// - A signed-in owner may, besides reading: submit versioned decisions and
+///   exact assignment/scope/evaluation approvals in the Approval Center;
+///   start a task (through `run_claude_task`, so every launch gate applies;
+///   needs `monitor.allow_launch`); pause, stop or resume automation; stop
+///   an execution (needs `monitor.allow_stop`); and manage MCP event
+///   subscriptions. The allowlists are `MonitorApi.isRemoteOwnerControl`,
+///   `MonitorApprovals.isRemoteAction` and
+///   `MonitorSubscriptions.isRemoteAction`. Autonomy settings, event
+///   recovery and every other change stay local; explicit viewers remain
+///   read-only.
 class RemoteMonitorAccess {
   RemoteMonitorAccess({
     required this.hostname,
@@ -59,7 +66,11 @@ class RemoteMonitorAccess {
       if (req.method == 'POST') {
         await _login(req);
       } else {
-        await _page(req, 200, _loginForm(''));
+        await _page(
+          req,
+          200,
+          _loginForm('', next: _safeNext(req.uri.queryParameters['next'])),
+        );
       }
       return false;
     }
@@ -77,10 +88,17 @@ class RemoteMonitorAccess {
       return false;
     }
     if (valid(_token(req))) return true;
-    if (path == '/monitor' || path == '/monitor/') {
+    // Either Monitor's page (Flutter at /monitor, HTML at /monitor/html/)
+    // sends a signed-out browser to sign-in; data and code get 401.
+    if (const {'/monitor', '/monitor/', '/monitor/html', '/monitor/html/'}
+        .contains(path)) {
+      final htmlTarget = path == '/monitor/html' || path == '/monitor/html/';
       req.response
         ..statusCode = 303
-        ..headers.set('Location', '/monitor/login');
+        ..headers.set(
+          'Location',
+          htmlTarget ? '/monitor/login?next=%2Fmonitor%2Fhtml%2F' : '/monitor/login',
+        );
       await req.response.close();
     } else {
       await _json(req, 401, {'error': 'login_required'});
@@ -148,12 +166,17 @@ class RemoteMonitorAccess {
     final form = body == null
         ? const <String, String>{}
         : Uri.splitQueryString(body);
+    final next = _safeNext(form['next'] ?? req.uri.queryParameters['next']);
     final ok = checkOwner(form['passphrase'] ?? '');
     if (ok == null) {
       await _page(
         req,
         429,
-        _loginForm('Too many failed attempts. Try again in 15 minutes.'),
+        _loginForm(
+          'Too many failed attempts. Try again in 15 minutes, or run '
+          './bridge unlock on the bridge\'s Mac.',
+          next: next,
+        ),
       );
       return;
     }
@@ -161,7 +184,7 @@ class RemoteMonitorAccess {
       await _page(
         req,
         401,
-        _loginForm('The passphrase was not accepted.'),
+        _loginForm('The passphrase was not accepted.', next: next),
       );
       return;
     }
@@ -185,10 +208,7 @@ class RemoteMonitorAccess {
     log('Remote dashboard: owner signed in through the relay.');
     req.response
       ..statusCode = 303
-      ..headers.set(
-        'Location',
-        '/monitor',
-      )
+      ..headers.set('Location', next)
       ..headers.add('Set-Cookie', _cookie(token, refreshTokenTtl.inSeconds));
     await req.response.close();
   }
@@ -227,10 +247,8 @@ class RemoteMonitorAccess {
       '$remoteSessionCookie=$value; Path=/; Max-Age=$maxAge; Secure; '
       'HttpOnly; SameSite=Strict';
 
-  String? _ownerFingerprint() {
-    final f = File(passphrasePath);
-    return f.existsSync() ? sha256Hex(f.readAsStringSync()) : null;
-  }
+  /// Stable across the passphrase hash upgrade; changes with the passphrase.
+  String? _ownerFingerprint() => OwnerPassphrase(passphrasePath).fingerprint;
 
   List<Map<String, Object?>> _load() {
     final f = File(sessionsPath);
@@ -257,7 +275,12 @@ class RemoteMonitorAccess {
     return utf8.decode(bytes, allowMalformed: true);
   }
 
-  static String _loginForm(String error) =>
+  static String _safeNext(String? raw) =>
+      raw == '/monitor/html' || raw == '/monitor/html/'
+      ? '/monitor/html/'
+      : '/monitor';
+
+  static String _loginForm(String error, {String next = '/monitor'}) =>
       '''<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -270,9 +293,10 @@ button{font:inherit;padding:8px 14px}.err{color:#c92a2a}
 @media (prefers-color-scheme: dark){body{background:#111317;color:#e6e8eb}main{background:#1a1d22;border-color:#2b2f36}}
 </style></head><body><main>
 <h1 style="font-size:20px;margin-top:0">AI Bridge Monitor</h1>
-<p>Remote view of the bridge dashboard: read-only, except your decisions in the Approval Center. Sign in with the bridge owner passphrase.</p>
+<p>Remote access to the AI Bridge Monitor for your approvals, tasks, automation controls and event subscriptions. Sign in with the bridge owner passphrase.</p>
 ${error.isEmpty ? '' : '<p class="err">$error</p>'}
 <form method="post" action="/monitor/login">
+${next == '/monitor/html/' ? '<input type="hidden" name="next" value="/monitor/html/">' : ''}
 <label>Bridge owner passphrase
 <input type="password" name="passphrase" autocomplete="current-password" autofocus required></label>
 <button type="submit">Sign in</button>

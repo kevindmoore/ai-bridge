@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ai_bridge/bridge.dart';
 import 'package:ai_bridge/src/review/canonical.dart';
 import 'package:test/test.dart';
+import 'support.dart';
 import 'support_review.dart';
 
 const host = 'owner-fixture.example.com',
@@ -29,7 +30,7 @@ void main() {
     server.monitor =
         MonitorRoutes(
             service: h.monitor,
-            webRoot: 'web/monitor',
+            webRoot: monitorWebRoot,
             port: () => server.port,
             allowStop: true,
             allowLaunch: true,

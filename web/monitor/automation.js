@@ -141,10 +141,14 @@ const Automation = (() => {
     const host=$('next-assignment-content');
     const p=s.planned_assignment, overview=window.__monitor.S.overview;
     if(s.project!==projectId)return;
+    // A proposal waiting for the owner gets the primary action in the Current Task card; New Task becomes secondary.
+    const waiting=awaitingApproval(p);
+    D.hide($('approve-next-button'),!waiting);
+    $('start-button').classList.toggle('primary',!waiting);
     const project=overview.projects.find(x=>x.id===s.project);
     const executionRow=p?.execution_id ? project?.executions.find(e=>e.id===p.execution_id) : null;
     const execution=executionRow ? {...executionRow,held_reason:s.control?.current_execution?.id===executionRow.id ? s.control.current_execution.held_reason : null} : null;
-    const signature=JSON.stringify([s.project,p,s.continuation,execution]);
+    const signature=JSON.stringify([s.project,s.state,waiting,p,s.continuation,execution]);
     if(host.dataset.sig===signature)return;
     host.dataset.sig=signature;
     const expanded=host.querySelector('details')?.open;
@@ -156,10 +160,12 @@ const Automation = (() => {
     const facts=el('dl','appr-facts');
     for(const [label,text] of [['Why it was selected',info.reason],['Predecessor / review relationship',`${p.follows_execution_id || 'No predecessor recorded'} · ${String(p.continuation_kind || 'relationship not recorded').replace(/_/g,' ')} · ${String(p.review_outcome || 'review not recorded').replace(/_/g,' ')}${p.review_at ? ` at ${R.fmtDateTime(p.review_at)}` : ''}`],
       ['Expected accomplishment',p.objective || 'No expected accomplishment was recorded.'],['Acceptance criteria',p.acceptance_criteria || 'No acceptance criteria were recorded.'],['Launch blocker',info.blocker || 'None recorded.'],['Owner action',s.state!=='enabled' ? `Automation is ${s.state}; use the existing Resume control when appropriate.` : p.status==='planned' && ['assignment_approval','protected_operation','owner_judgment','owner_recovery'].includes(cont.blocked_by) ? 'Review the pending decision in Approvals.' : 'No owner action is recorded for this assignment.']]) {
-      const row=el('div');row.append(el('dt',null,label),el('dd','report',text));facts.append(row);
+      facts.append(el('dt',null,label),el('dd','report',text));
     }
     const full=el('details');full.open=!!expanded;full.append(el('summary',null,'View Full Instructions'),el('pre','detail prompt-text',p.assignment ?? 'The complete persisted assignment is unavailable.'));
     host.append(facts,full);
+    const decide=approvalButtons(s,p);
+    if(decide.length){const row=el('div','btn-row');row.append(...decide);host.append(el('p','report','This assignment is waiting for your approval. Approving starts it; rejecting starts nothing.'),row);}
     if(p.execution_id){const button=el('button','link','View submitted instructions in the launched execution');button.type='button';button.onclick=()=>{window.select(p.execution_id,true);window.showTab('assignment',true);};host.append(button);}
   }
 
@@ -191,26 +197,51 @@ const Automation = (() => {
       ['Acceptance criteria', p.acceptance_criteria],
       ['Launched as', p.execution_id],
     ]));
-    if (p.proposal_id && p.status === 'planned' && p.approval && p.approval.state === 'pending' && !window.__monitor.S.overview.read_only && window.__monitor.S.overview.allow_launch) {
+    slot.append(...approvalButtons(s, p));
+  }
+
+  /// Whether [p] is a proposal waiting for the owner's approval that this view may decide.
+  function awaitingApproval(p) {
+    const o = window.__monitor.S.overview;
+    return !!(p && p.proposal_id && p.status === 'planned' && p.approval && p.approval.state === 'pending' && !o.read_only && o.allow_launch);
+  }
+
+  /// Approve / Reject buttons for the pending proposal [p] (none when it is not awaiting approval).
+  let decidingProposal = false;
+  function approvalButtons(s, p) {
+    const buttons = [];
+    if (awaitingApproval(p)) {
+      const display = (window.__monitor.S.overview.projects.find((x) => x.id === s.project)?.name) || s.project;
+      const setLocked = (locked) => {
+        for (const el of document.querySelectorAll('button[data-proposal-decision]')) el.disabled = locked;
+      };
       for (const [outcome, label] of [['approve', 'Approve assignment'], ['reject', 'Reject assignment']]) {
-        const button = R.el('button', null, label);
+        const button = R.el('button', outcome === 'approve' ? 'primary' : null, label);
+        button.dataset.proposalDecision = outcome;
         button.addEventListener('click', async () => {
-          if (!window.confirm(`${label} for ${s.project}, after ${p.follows_execution_id}? Review the full assignment shown here. Protected operations still need separate authorization.`)) return;
-          button.disabled = true;
+          if (decidingProposal) return;
+          if (!window.confirm(`${label} for ${display}? ${outcome === 'approve' ? 'Approving starts it.' : 'Rejecting starts nothing.'} Review the full assignment shown here. Protected operations still need separate authorization.`)) return;
+          decidingProposal = true;
+          setLocked(true);
           try {
-            const res = await fetch(`/monitor/api/projects/${s.project}/automation`, {
+            const res = await fetch(`/monitor/api/projects/${encodeURIComponent(s.project)}/automation`, {
               method: 'POST', credentials: 'same-origin',
               headers: { 'Content-Type': 'application/json', 'X-Bridge-Monitor-Action': 'automation' },
               body: JSON.stringify({ confirm: s.project, action: `${outcome}_proposal`, proposal_id: p.proposal_id }),
             });
-            const body = await res.json();
-            Results.toast(body.error || body.launch_blocked_because || (body.execution_id ? `Started ${body.execution_id}.` : 'Assignment rejected.'));
+            let body = {};
+            try { body = await res.json(); } catch (_) { /* non-JSON error body */ }
+            const fallback = outcome === 'approve'
+              ? (body.execution_id ? `Started ${body.execution_id}.` : (res.ok ? 'Approval recorded.' : `Request failed (${res.status}).`))
+              : (res.ok ? 'Assignment rejected.' : `Request failed (${res.status}).`);
+            Results.toast(body.error || body.launch_blocked_because || fallback);
           } catch (err) { Results.toast(`Decision could not be confirmed: ${err.message || err}`); }
-          finally { button.disabled = false; refresh(); }
+          finally { decidingProposal = false; setLocked(false); refresh(); }
         });
-        slot.append(button);
+        buttons.push(button);
       }
     }
+    return buttons;
   }
 
   const TONE = { run: 's-run', ok: 's-completed', warn: 's-warn', err: 's-failed', neutral: 's-neutral' };
@@ -290,6 +321,8 @@ const Automation = (() => {
     if (pid !== projectId || key !== overview.key) {
       if (pid !== projectId) {
         selectionRevision++;
+        D.hide($('approve-next-button'), true);
+        $('start-button').classList.add('primary');
         $('next-assignment-content').replaceChildren(el('p',null,'Loading this project’s recorded next assignment…'));
         delete $('next-assignment-content').dataset.sig;
         $('autonomous-development').replaceChildren();

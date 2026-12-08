@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ai_bridge/bridge.dart';
 import 'package:test/test.dart';
 
+import 'support.dart';
 import 'support_cdp.dart';
 import 'support_review.dart';
 
@@ -15,11 +16,12 @@ import 'support_review.dart';
 /// the Bridge cannot verify the browser's macOS account. The pre-check is
 /// refused, nothing is recorded, and the page says so beside the button; the
 /// retry shows its steps and records exactly one approval, which replaces the
-/// action. Requires `MONITOR_CANDIDATE_WEB_ROOT` (a `monitor` directory whose
-/// sibling `monitor_flutter` holds the candidate build); screenshots go to
-/// `APPROVAL_RECOVERY_EVIDENCE`.
+/// action. Runs against the real Flutter Monitor build (`web/monitor_flutter`,
+/// or `MONITOR_CANDIDATE_WEB_ROOT` pointing at another build directory);
+/// screenshots go to `APPROVAL_RECOVERY_EVIDENCE`.
 void main() {
-  final root = Platform.environment['MONITOR_CANDIDATE_WEB_ROOT'];
+  final root =
+      Platform.environment['MONITOR_CANDIDATE_WEB_ROOT'] ?? builtMonitorWebRoot;
   test(
     'phone: unverifiable account refused visibly, retry saves exactly once',
     () async {
@@ -128,7 +130,7 @@ void main() {
         'deviceScaleFactor': 3,
         'mobile': true,
       });
-      await c.navigate('http://127.0.0.1:${server.port}/monitor/preview/');
+      await c.navigate('http://127.0.0.1:${server.port}/monitor/');
       await c.waitFor(
         "(document.querySelector('flt-semantics-placeholder')?.click(), document.querySelectorAll('flt-semantics').length > 3)",
         timeout: const Duration(seconds: 60),
@@ -181,7 +183,7 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 6)),
     skip: root == null
-        ? 'set MONITOR_CANDIDATE_WEB_ROOT to a candidate build'
+        ? 'build the Monitor first: dart run tool/build_monitor.dart'
         : false,
   );
 }

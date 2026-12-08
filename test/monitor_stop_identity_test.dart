@@ -101,8 +101,9 @@ void main() {
           original.pid = originalPid;
           original.pgid = originalGroup;
           original.save();
-          if (unrelated != null)
+          if (unrelated != null) {
             Process.killPid(unrelated.pid, ProcessSignal.sigterm);
+          }
         }
       },
     );

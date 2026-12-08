@@ -1,5 +1,4 @@
 import 'package:ai_bridge/bridge.dart';
-import 'package:ai_bridge/src/review/continuation.dart' show compactAuthorizations;
 import 'package:test/test.dart';
 
 import 'support_review.dart';

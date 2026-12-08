@@ -80,6 +80,127 @@ List<String> protectedPersonalPaths() {
   ]) '$home/$rel'];
 }
 
+String _trimTrailingSlashes(String path) =>
+    path.length > 1 ? path.replaceFirst(RegExp(r'/+$'), '') : path;
+
+/// Resolves symlinks on the deepest existing ancestor of [path], keeping any
+/// not-yet-created suffix segments so symlinked `HOME` or `~/.config` is still
+/// matched before `~/.config/git` exists.
+String? _resolveDeepestAncestor(String path) {
+  final suffix = <String>[];
+  var current = _trimTrailingSlashes(path);
+  while (current.isNotEmpty) {
+    if (FileSystemEntity.typeSync(current, followLinks: false) !=
+        FileSystemEntityType.notFound) {
+      try {
+        final resolved = _trimTrailingSlashes(
+          File(current).resolveSymbolicLinksSync(),
+        );
+        return suffix.isEmpty
+            ? resolved
+            : '$resolved/${suffix.reversed.join('/')}';
+      } on FileSystemException {
+        return null;
+      }
+    }
+    final slash = current.lastIndexOf('/');
+    if (slash <= 0) return null;
+    suffix.add(current.substring(slash + 1));
+    current = current.substring(0, slash);
+  }
+  return null;
+}
+
+/// The directories git reads its per-user files from: `$XDG_CONFIG_HOME/git`
+/// when that variable is set to an absolute path (per XDG spec), and
+/// `~/.config/git`.
+List<String> _gitUserDirs(String home, String? xdgConfigHome) {
+  final normHome = _trimTrailingSlashes(home);
+  final normXdg = xdgConfigHome != null && xdgConfigHome.startsWith('/')
+      ? _trimTrailingSlashes(xdgConfigHome)
+      : null;
+  return {
+    if (normXdg != null && normXdg.isNotEmpty) '$normXdg/git',
+    '$normHome/.config/git',
+  }.toList();
+}
+
+/// Git's credential stores (`git credential-store` writes plaintext tokens
+/// to them): `~/.git-credentials` and `credentials` under `~/.config/git`
+/// (and `$XDG_CONFIG_HOME/git`), plus the same files reached through
+/// symlinked directories. Always denied to Claude Code, whether or not they
+/// exist.
+List<String> gitCredentialPaths({String? home, String? xdgConfigHome}) {
+  home ??= Platform.environment['HOME'];
+  if (home == null || home.isEmpty) return const [];
+  final normHome = _trimTrailingSlashes(home);
+  xdgConfigHome ??= Platform.environment['XDG_CONFIG_HOME'];
+  final paths = <String>{};
+  for (final c in [
+    '$normHome/.git-credentials',
+    for (final dir in _gitUserDirs(normHome, xdgConfigHome)) '$dir/credentials',
+  ]) {
+    paths.add(c);
+    final ancestorResolved = _resolveDeepestAncestor(c);
+    if (ancestorResolved != null) paths.add(ancestorResolved);
+    final file = File(c);
+    try {
+      paths.add(
+        '${file.parent.resolveSymbolicLinksSync()}/${file.uri.pathSegments.last}',
+      );
+      paths.add(file.resolveSymbolicLinksSync());
+    } on FileSystemException {
+      // The directory or the file does not exist: ancestor resolution above still covers symlinked parents.
+    }
+  }
+  return paths.toList();
+}
+
+/// Git's own configuration files, which every git command reads. The sandbox
+/// otherwise denies the whole home directory, so even `git status` fails with
+/// "unable to access ~/.gitconfig". Only the files git needs are granted
+/// (`~/.gitconfig` and `config`, `ignore`, `attributes` under `~/.config/git`
+/// or `$XDG_CONFIG_HOME/git`), never their directory: it can also hold the
+/// plaintext credential store. Each file is listed only if it exists, with its
+/// resolved symlink target (the sandbox checks the resolved path). A dangling
+/// link, a non-file, or anything resolving to a credential store is left out.
+/// They are granted read-only.
+List<String> gitConfigReadPaths({String? home, String? xdgConfigHome}) {
+  home ??= Platform.environment['HOME'];
+  if (home == null || home.isEmpty) return const [];
+  final normHome = _trimTrailingSlashes(home);
+  xdgConfigHome ??= Platform.environment['XDG_CONFIG_HOME'];
+  final credentials = gitCredentialPaths(
+    home: normHome,
+    xdgConfigHome: xdgConfigHome,
+  ).toSet();
+  final paths = <String>{};
+  for (final p in [
+    '$normHome/.gitconfig',
+    for (final dir in _gitUserDirs(normHome, xdgConfigHome))
+      for (final name in const ['config', 'ignore', 'attributes']) '$dir/$name',
+  ]) {
+    if (FileSystemEntity.typeSync(p, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      continue;
+    }
+    final String resolved;
+    try {
+      resolved = File(p).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      continue; // A dangling link: git treats it as absent too.
+    }
+    if (FileSystemEntity.typeSync(resolved) != FileSystemEntityType.file) {
+      continue;
+    }
+    if (credentials.contains(p) || credentials.contains(resolved)) continue;
+    paths
+      ..add(p)
+      ..add(resolved);
+  }
+  return paths.toList();
+}
+
 class ClaudeSettings {
   ClaudeSettings({
     required this.executable,
@@ -307,6 +428,13 @@ List<String>? _parseFilesystemPaths(
         )) {
       throw ConfigException(
         '$key cannot grant personal folders or broad ancestor access: $raw',
+      );
+    }
+    // A grant covering git's plaintext credential store would re-allow what
+    // the sandbox denies (for example `~/.config` or `~/.config/git`).
+    if (gitCredentialPaths().any((p) => path == p || p.startsWith('$path/'))) {
+      throw ConfigException(
+        '$key cannot grant a directory holding git credentials: $raw',
       );
     }
     canonicalPaths!.add(path);

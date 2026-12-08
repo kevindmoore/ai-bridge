@@ -586,7 +586,7 @@ NextStep nextStep(
       label: nothingWaiting,
       tone: Tone.good,
       explanation:
-          'The last run was accepted and no request is waiting. Nothing runs until you add a request (Start Task or a queued request). If ChatGPT proposes a next step on its own, it appears here.',
+          'The last run was accepted and no request is waiting. Nothing runs until you add a request (New Task or a queued request). If ChatGPT proposes a next step on its own, it appears here.',
     );
   }
   if (post['state'] == 'awaiting_next_action' && post['next_actor'] == 'reviewer') {

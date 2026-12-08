@@ -678,10 +678,11 @@ class MonitorService {
     }
     for (var i = 0; i < checks.length; i++) {
       final c = checks[i];
-      if (!const ['failed', 'command_error', 'unknown'].contains(c['status']))
+      if (!const ['failed', 'command_error', 'unknown'].contains(c['status'])) {
         continue;
+      }
       final by = failureResolvedBy(c, checks.skip(i + 1));
-      if (by != null)
+      if (by != null) {
         checks[i] = {
           ...c,
           'resolution': {
@@ -693,6 +694,7 @@ class MonitorService {
             'analyzer': by['analyzer'],
           },
         };
+      }
     }
     if (project != null && e.state == ExecutionState.completed) {
       final steps = retainedStepChecks(e, project.path);

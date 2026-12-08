@@ -3,32 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Claude Code Monitor</title>
-  <link rel="stylesheet" href="/monitor/assets/monitor.css">
-  <script src="/monitor/assets/state.js" defer></script>
-  <script src="/monitor/assets/dom.js" defer></script>
-  <script src="/monitor/assets/render.js" defer></script>
-  <script src="/monitor/assets/panels.js" defer></script>
-  <script src="/monitor/assets/results.js" defer></script>
-  <script src="/monitor/assets/review.js" defer></script>
-  <script src="/monitor/assets/status.js" defer></script>
-  <script src="/monitor/assets/automation.js" defer></script>
-  <script src="/monitor/assets/connection.js" defer></script>
-  <script src="/monitor/assets/progress.js" defer></script>
-  <script src="/monitor/assets/engineering.js" defer></script>
-  <script src="/monitor/assets/delivery.js" defer></script>
-  <script src="/monitor/assets/log.js" defer></script>
-  <script src="/monitor/assets/monitor.js" defer></script>
-  <script src="/monitor/assets/approvals.js" defer></script>
-  <script src="/monitor/assets/summary.js" defer></script>
-  <script src="/monitor/assets/controls.js" defer></script>
-  <script src="/monitor/assets/assignment.js" defer></script>
-  <script src="/monitor/assets/layout.js" defer></script>
-  <script src="/monitor/assets/outcome.js" defer></script>
+  <title>AI Bridge Monitor</title>
+  <link rel="stylesheet" href="/monitor/html/assets/monitor.css">
+  <script src="/monitor/html/assets/state.js" defer></script>
+  <script src="/monitor/html/assets/dom.js" defer></script>
+  <script src="/monitor/html/assets/render.js" defer></script>
+  <script src="/monitor/html/assets/panels.js" defer></script>
+  <script src="/monitor/html/assets/results.js" defer></script>
+  <script src="/monitor/html/assets/review.js" defer></script>
+  <script src="/monitor/html/assets/status.js" defer></script>
+  <script src="/monitor/html/assets/automation.js" defer></script>
+  <script src="/monitor/html/assets/connection.js" defer></script>
+  <script src="/monitor/html/assets/progress.js" defer></script>
+  <script src="/monitor/html/assets/engineering.js" defer></script>
+  <script src="/monitor/html/assets/delivery.js" defer></script>
+  <script src="/monitor/html/assets/log.js" defer></script>
+  <script src="/monitor/html/assets/monitor.js" defer></script>
+  <script src="/monitor/html/assets/approvals.js" defer></script>
+  <script src="/monitor/html/assets/summary.js" defer></script>
+  <script src="/monitor/html/assets/controls.js" defer></script>
+  <script src="/monitor/html/assets/assignment.js" defer></script>
+  <script src="/monitor/html/assets/layout.js" defer></script>
+  <script src="/monitor/html/assets/outcome.js" defer></script>
 </head>
 <body>
   <header class="topbar" id="topbar-root">
-    <div class="brand">Claude Code Monitor</div>
+    <div class="brand">AI Bridge Monitor</div>
     <label class="picker" for="project-select">Project
       <select id="project-select"></select>
     </label>
@@ -80,7 +80,7 @@
       </div>
       <div id="ct-empty" class="ct-empty" hidden>
         <p class="ct-empty-title">No task has been started for this project.</p>
-        <p id="ct-empty-note" class="muted">Start a task to give Claude Code a complete assignment with an objective and acceptance criteria.</p>
+        <p id="ct-empty-note" class="muted">Use New Task to give Claude Code a complete assignment with an objective and acceptance criteria.</p>
       </div>
       <div id="ct-body">
         <div id="ct-title" class="ct-title clamped"></div>
@@ -96,7 +96,8 @@
         <p id="ct-stale" class="ct-stale" role="status" hidden></p>
       </div>
       <div class="btn-row" role="group" aria-label="Execution controls">
-        <button id="start-button" class="primary">Start Task…</button>
+        <button id="approve-next-button" class="primary" hidden>Review &amp; approve next task</button>
+        <button id="start-button" class="primary" title="Start a new task that you write yourself">New Task…</button>
         <button id="stop-button" class="danger" hidden>Stop Execution…</button>
         <button id="details-button" hidden>View details</button>
       </div>
@@ -373,7 +374,7 @@
 
   <div id="start-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="st-title">
     <form id="start-form" class="modal-box start-box" novalidate>
-      <h3 id="st-title">Start a task</h3>
+      <h3 id="st-title">New task</h3>
       <dl class="st-facts">
         <div><dt>Project</dt><dd id="st-project"></dd></div>
         <div><dt>Working directory</dt><dd id="st-dir" class="mono"></dd></div>

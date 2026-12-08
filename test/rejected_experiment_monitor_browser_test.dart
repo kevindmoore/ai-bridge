@@ -47,7 +47,8 @@ void main() {
       );
       server.monitor = MonitorRoutes(
         service: h.monitor,
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
+        htmlRoot: htmlMonitorRoot,
         port: () => server.port,
       );
       await server.start();
@@ -77,7 +78,7 @@ void main() {
         'hypothesis_id': 'rejected-test-hypothesis',
         'expected_review_at': h.store.reviewOf(e)['at'],
       });
-      await chrome.navigate('http://127.0.0.1:${server.port}/monitor');
+      await chrome.navigate('http://127.0.0.1:${server.port}/monitor/html/');
       await chrome.waitFor(
         "document.getElementById('os-outcome').textContent.includes('Not demonstrated')",
       );

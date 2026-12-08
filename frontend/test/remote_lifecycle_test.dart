@@ -46,12 +46,12 @@ void main() {
       expect(
         t
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Start Task'),
+              find.widgetWithText(FilledButton, 'New Task…'),
             )
             .onPressed,
         isNotNull,
       );
-      await t.tap(find.text('Start Task'));
+      await t.tap(find.text('New Task…'));
       await t.pumpAndSettle();
       await t.enterText(
         find.byType(TextField),
@@ -78,7 +78,7 @@ void main() {
       expect(
         t
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Start Task'),
+              find.widgetWithText(FilledButton, 'New Task…'),
             )
             .onPressed,
         isNull,
@@ -143,7 +143,7 @@ void main() {
       expect(
         t
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Start Task'),
+              find.widgetWithText(FilledButton, 'New Task…'),
             )
             .onPressed,
         isNull,

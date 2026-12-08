@@ -83,8 +83,9 @@ class MonitorApprovals {
     required bool remote,
     bool owner = false,
   }) async {
-    if (req.method != 'GET' && !owner)
+    if (req.method != 'GET' && !owner) {
       return _json(req, 403, {'error': 'owner_authentication_required'});
+    }
     final c = service.approvals;
     if (c == null) {
       return _json(req, 404, {'error': 'Owner decisions are not tracked.'});
@@ -167,12 +168,13 @@ class MonitorApprovals {
     }
     if (remote &&
         parts[2] == 'controls' &&
-        !MonitorOwnerActions.remoteApprovalActions.contains(j['action']))
+        !MonitorOwnerActions.remoteApprovalActions.contains(j['action'])) {
       return _json(req, 403, {
         'error': 'operation_unavailable_remotely',
         'reason':
             'Only exact assignment and owner-decision approvals are supported remotely; automation and scope controls remain local.',
       });
+    }
     if (parts[2] == 'controls') {
       try {
         return await _json(

@@ -43,7 +43,7 @@ void main() {
     server.monitor =
         MonitorRoutes(
             service: service,
-            webRoot: legacyMonitorWebRoot,
+            webRoot: monitorWebRoot,
             port: () => server.port,
             allowStop: true,
           )
@@ -140,7 +140,8 @@ void main() {
         '/monitor/api/overview',
         '/monitor/api/bridge-events',
         '/monitor/api/diagnostics',
-        '/monitor/assets/monitor.js',
+        '/monitor/main.dart.js',
+        '/monitor/flutter_bootstrap.js',
         '/monitor/api/executions/${e.id}',
         '/monitor/api/executions/${e.id}/prompt',
         '/monitor/api/executions/${e.id}/events',
@@ -209,7 +210,16 @@ void main() {
           form: 'passphrase=${Uri.encodeQueryComponent(_pass)}',
         );
         expect(locked.$1, 429);
+        expect(locked.$3, contains('./bridge unlock'));
         expect(oauth.verifyOwner(_pass, surface: 'test'), isNull);
+        // The owner's local `./bridge unlock` ends the lockout at once.
+        oauth.unlock();
+        final unlocked = await send(
+          'POST',
+          '/monitor/login',
+          form: 'passphrase=${Uri.encodeQueryComponent(_pass)}',
+        );
+        expect(unlocked.$1, 303);
       },
     );
 
@@ -227,7 +237,7 @@ void main() {
       expect(
         page.$3,
         anyOf(
-          contains('Claude Code Monitor'),
+          contains('AI Bridge Monitor'),
           contains('<title>Bridge Monitor</title>'),
         ),
       );

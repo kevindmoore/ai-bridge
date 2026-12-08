@@ -89,17 +89,29 @@ String get fakeClaudePath =>
     '${Directory.current.path}/test/fixtures/fake_claude.sh';
 
 
-String? _legacyMonitorWebRoot;
+String? _monitorWebRoot;
 
-/// The frozen HTML Monitor's static files with the HTML frontend selected, in a private copy. The live
-/// `web/monitor/frontend-selection.json` (ignored, local) selects the Flutter Monitor, so tests of the HTML dashboard must
-/// not read it: they would be served the Flutter page and time out waiting for elements that page does not have.
-String get legacyMonitorWebRoot => _legacyMonitorWebRoot ??= () {
-  final src = Directory('${Directory.current.path}/web/monitor');
-  final root = Directory('${Directory.systemTemp.createTempSync('bridge-legacy-monitor-').path}/monitor')..createSync();
-  for (final f in src.listSync()) {
-    if (f is File && !f.path.endsWith('frontend-selection.json')) f.copySync('${root.path}/${f.uri.pathSegments.last}');
-  }
-  File('${root.path}/frontend-selection.json').writeAsStringSync('{"frontend":"html"}');
+/// A stand-in Flutter Monitor build (`monitor_flutter` with an index page and a script) in a private temp
+/// directory, for tests that exercise `/monitor` routes and the API rather than the real web app. Tests that drive the
+/// real app in a browser use [builtMonitorWebRoot].
+String get monitorWebRoot => _monitorWebRoot ??= () {
+  final root = Directory('${Directory.systemTemp.createTempSync('bridge-monitor-').path}/monitor_flutter')
+    ..createSync();
+  File('${root.path}/index.html').writeAsStringSync(
+    '<!DOCTYPE html><html><head><base href="/monitor/"><title>AI Bridge Monitor</title></head>'
+    '<body><script src="flutter_bootstrap.js" async></script></body></html>',
+  );
+  File('${root.path}/flutter_bootstrap.js').writeAsStringSync('// stand-in Flutter bootstrap');
+  File('${root.path}/main.dart.js').writeAsStringSync('// stand-in Flutter app');
   return root.path;
 }();
+
+/// The HTML Monitor (`web/monitor`), served at `/monitor/html/`.
+String get htmlMonitorRoot => '${Directory.current.path}/web/monitor';
+
+/// The real Flutter Monitor build (`web/monitor_flutter`, made by `dart run tool/build_monitor.dart`), or null when it
+/// has not been built. Browser tests skip without it.
+String? get builtMonitorWebRoot {
+  final root = '${Directory.current.path}/web/monitor_flutter';
+  return File('$root/index.html').existsSync() ? root : null;
+}

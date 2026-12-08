@@ -94,7 +94,7 @@ class _StartTaskPageState extends State<StartTaskPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Start Task')),
+    appBar: AppBar(title: const Text('New task')),
     body: pageBody('start-${widget.project.id}', [
       if (!review) ...[
         TextField(

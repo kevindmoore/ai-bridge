@@ -19,7 +19,7 @@ void main() {
       );
       server.monitor = MonitorRoutes(
         service: h.monitor,
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
         port: () => server.port,
       );
       await server.start();

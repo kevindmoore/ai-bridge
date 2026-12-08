@@ -363,7 +363,7 @@ through ChatGPT's own `run_claude_task` call, under every existing control.
   - An `uncertain` handoff (the agent stopped while sending) is never
     resent automatically. Check the conversation, then run
     `./bridge chatgpt-handoff reconcile <event_id> sent|not-sent`.
-- **No limits** (see [AGENTS.md](AGENTS.md)):
+- **No limits** (see [AGENTS.md](../AGENTS.md#no-arbitrary-timeouts-or-limits)):
   - A handoff that did not go through, for example because of a busy
     composer, a page that is not ready or no network, is retried with
     backoff (1, 3, 10, 30, then every 60 min) for as long as needed. A
@@ -1047,8 +1047,8 @@ You can only switch it on locally:
     handled elsewhere meanwhile is refused (409) and shown as it is now. A
     retried submission (same request id) is recorded once.
   - It is bound to an authenticated identity: this Mac's user (the local
-    dashboard), the relay session signed in with the owner passphrase (the
-    remote dashboard may post only these actions), or ChatGPT's OAuth
+    dashboard), the relay session signed in with the owner passphrase (see
+    "Remote access from a phone" for what else it may change), or ChatGPT's OAuth
     connection. With `resume_requires_local`, protected operations are
     approved only on the Mac.
   - Approving a protected operation records an owner authorization of
@@ -1138,9 +1138,11 @@ results separately. Reused results are never shown as executed in the task.
 ## Setup on macOS (one time)
 
 Prerequisites: macOS, Dart 3.9+, Git, Xcode Command Line Tools (the
-launcher compiles small Swift helpers), and Claude Code authenticated with
-`claude auth login`. Native project-scope settings below require Claude Code
-2.1.257 or later; this audit inspected 2.1.302. No local model is required
+launcher compiles small Swift helpers), Flutter (stable channel, on `PATH` or
+set via `FLUTTER_BIN`, to build the primary Flutter Monitor; without it the
+backup HTML Monitor still works at `/monitor/html/`), and Claude Code
+authenticated with `claude auth login`. Native project-scope settings below
+require Claude Code 2.1.257 or later. No local model is required
 by the Bridge. Projects using local models must install their own models and
 explicitly grant their narrow model directory when enabling filesystem scope.
 Homebrew and `cloudflared` are needed only for the example's Cloudflare tunnel;
@@ -1175,7 +1177,7 @@ The launcher installs Dart dependencies and builds local executables. Login
 and passphrase entry are interactive setup steps; never paste credentials into
 assignments. `set-passphrase` stores a PBKDF2 hash in the private state directory.
 `verify-auth` checks the configured Claude login without launching an assignment.
-Choose **Start Task** in the Monitor, paste one full Markdown assignment with
+Choose **New Task…** in the Monitor, paste one full Markdown assignment with
 Objective and Acceptance Criteria headings, review the extracted details and
 suggested action, and confirm. Required details and existing authorization,
 branch and successor checks still apply. Only registered project ids can be
@@ -1208,7 +1210,13 @@ only for approved dependencies or models, for example
 `"filesystem_read_paths": ["~/models/my-model", "~/projects/shared-library"]`.
 They are added as readable working directories with shell write and file-tool
 Edit denials. Broad home/root grants, traversal, wildcard paths and grants
-covering protected personal directories are rejected. Existing configurations
+covering protected personal directories or git's credential store (such as
+`~/.config` or `~/.config/git`) are rejected. Git's own configuration files
+are readable (read-only) so `git status` works: `~/.gitconfig` and `config`,
+`ignore` and `attributes` under `~/.config/git` (or `$XDG_CONFIG_HOME/git`),
+each only if it exists, plus its resolved symlink target. Git's plaintext
+credential stores (`~/.git-credentials`, `~/.config/git/credentials`) are
+always denied, to both the shell sandbox and the Read tool. Existing configurations
 that omit the key are not silently migrated: first inventory required SDK,
 model, simulator and sibling dependency paths. Scope failures should be reported
 with the exact required path and purpose; configure the narrow dependency
@@ -1244,8 +1252,8 @@ ChatGPT → https://ai-bridge.example.com/mcp → Caddy (HTTPS) on the VPS
 - **VPS side.** The VPS end listens on loopback only. Caddy proxies only
   the bridge's public paths there: `/mcp`, the OAuth endpoints and
   `/healthz`. Everything else gets 404, including the dashboard (unless
-  you opt in to the signed-in, read-only remote dashboard; see "Remote
-  access from a phone").
+  you opt in to the signed-in remote dashboard; see "Remote access from a
+  phone").
 - **The relay account** on the VPS can do one thing: hold that single
   reverse forward. It has no shell, TTY, password or other forwarding.
 - **The Mac side** is a separate, remote-only listener. It answers only
@@ -1492,6 +1500,12 @@ Claude Code work while ChatGPT orchestrates. It is part of the bridge server:
 no extra process and no API calls. It only follows each execution's persisted
 `claude_stream.jsonl`, so it never starts, resumes or changes a task.
 
+There are two Monitors on the same API, sign-in and security checks; pick one by address. The Flutter Monitor
+(`frontend/`, built into `web/monitor_flutter`; see "Development") is at `/monitor`. Its pages are Overview (Current
+Task, What happens next, latest result and review), History, Settings, Details (results, code, tests, instructions,
+logs, delivery, diagnostics) and Events. The HTML Monitor (`web/monitor`, no build) is at `/monitor/html/`; the
+panels described below are the HTML Monitor's. Some of them are not in the Flutter Monitor yet.
+
 - **Lifecycle:** the execution manager is authoritative, not the last
   stream event. The states are:
   - **queued**, **running**, **finalizing** (Claude Code has exited; the
@@ -1708,28 +1722,38 @@ A finished execution's results are fetched once, not polled.
 - APIs reject cross-origin requests. Execution ids are validated, and file
   diffs are limited to files the task changed.
 - All output passes through the bridge's secret redaction.
-- The data views are read-only. Pause/Stop/Resume Automation and **Start
-  Task** (`"monitor": {"allow_launch": true}`, the default) work from the
-  local machine only; Start Task is `run_claude_task` itself, so every gate
-  still applies. **Stop Execution** appears only when
-  `"monitor": {"allow_stop": true}` is set. Each needs confirmation. See
-  [docs/MULTI_PROJECT.md](docs/MULTI_PROJECT.md#using-the-monitor).
+- The data views are read-only. Pause/Stop/Resume Automation and **New
+  Task…** (`"monitor": {"allow_launch": true}`, the default) work here and,
+  for an owner signed in with the passphrase, on the remote dashboard (see
+  below); New Task is `run_claude_task` itself, so every gate still
+  applies. **Stop Execution** appears only when
+  `"monitor": {"allow_stop": true}` is set. Each needs confirmation.
+  Project selection and following executions are described at the start of
+  this section.
 
-**Remote access from a phone (opt-in, read-only).** With
+**Remote access from a phone (opt-in).** With
 `"relay": {…, "remote_monitor": true}` the dashboard is also served at
 `https://<relay hostname>/monitor`, through the same VPS relay as MCP:
 - The Mac's loopback listener is never exposed. Requests arrive only via
   Caddy (HTTPS) → the SSH reverse tunnel → the relay-only listener, which
   checks the hostname and proxy headers.
 - Sign-in is the bridge owner passphrase (`./bridge set-passphrase`), with
-  the OAuth consent page's shared failure lockout. The session is a random
+  the OAuth consent page's shared failure lockout (see "Passphrase lockout"
+  under "Security model"; `./bridge unlock` ends it). The session is a random
   token in a `__Host-` cookie (Secure, HttpOnly, SameSite=Strict); only its
   SHA-256 is stored, in `state/monitor_remote_sessions.json`. It lasts as
   long as an OAuth refresh token (30 days), ends at "Sign out", and every
   session ends when the passphrase changes.
 - Everything without a session gets 401 (the page redirects to sign-in).
-- Read-only: every non-GET request is refused, and Pause, Stop, Resume and
-  task stop are hidden. Those stay on the Mac.
+- What a signed-in owner can change remotely (each with the same
+  confirmation and checks as on the Mac): Approval Center decisions and
+  approvals (protected operations stay on the Mac with
+  `resume_requires_local`), **New Task…** (`monitor.allow_launch`, through
+  `run_claude_task` and all its gates), Pause, Stop and Resume Automation,
+  **Stop Execution** (`monitor.allow_stop`), and MCP event subscriptions.
+  Every other change is refused (403): autonomy settings, event recovery
+  and the rest stay on the Mac. A session without the owner role is
+  read-only.
 - It depends on the Mac: the dashboard is served by the bridge on the Mac,
   so it works while the screen is locked, but not while the Mac sleeps or
   is offline (the relay reconnects on wake).
@@ -1823,11 +1847,36 @@ get around it. No tool is mislabelled as read-only. On a read-only plan:
 
 - Listens on loopback only. Non-loopback `host` values are rejected.
 - `/mcp` requires an OAuth bearer token, issued only after the owner
-  passphrase is entered. PKCE S256 is mandatory. Client registration accepts
-  only ChatGPT redirect URIs. After 5 wrong passphrases, approval is locked
-  for 15 minutes. Tokens are stored as SHA-256 hashes in mode-600 files under
-  `~/.ai-bridge`. Access tokens last 1 hour and refresh tokens
-  rotate (30 days). `./bridge revoke-all` disconnects every client.
+  passphrase is entered. PKCE S256 is mandatory. Tokens are stored as
+  SHA-256 hashes in mode-600 files under `~/.ai-bridge`. Access tokens last
+  1 hour and refresh tokens rotate (30 days). `./bridge revoke-all`
+  disconnects every client.
+- The passphrase is stored as a PBKDF2-HMAC-SHA256 hash (600,000
+  iterations, random salt). A hash from an older release (210,000
+  iterations) keeps working and is re-hashed at the next successful
+  sign-in; remote dashboard sessions survive that.
+- **Client registration** (open to anyone who reaches the tunnel, as
+  ChatGPT's connector requires) accepts only the allowed redirect URIs, at
+  most 5 per client and 512 bytes each. At most 10 registrations are
+  accepted per 10 minutes, from everyone together. At most 50 clients are
+  kept: a new registration replaces the oldest client that holds no live
+  token, never one that does. A client that never completed authorization
+  is removed after 24 hours. At most 64 consent requests wait in memory.
+- **The consent page** shows the client's name, its client ID and when it
+  was registered ("2026-12-08 16:20 UTC (3 minutes ago)"). Approve only a
+  client you connected yourself just now; anything registered earlier, or a
+  name you did not expect, should be denied.
+- **Passphrase lockout.** After 5 wrong passphrases within 15 minutes, the
+  consent page and the remote dashboard sign-in are locked for 15 minutes.
+  The count is global: requests through the tunnel carry no trustworthy
+  client address, so anyone's failures lock everyone out, the owner
+  included. To end it at once, run `./bridge unlock` on the bridge's Mac.
+  It also clears the registration limit above, takes effect in the running
+  bridge at its next check, and restarts nothing. It is local only (it
+  writes a file in the private state directory); no MCP tool or web page
+  can unlock. If the lock keeps coming back, someone is guessing your
+  passphrase: check `./bridge logs`, choose a stronger passphrase with
+  `./bridge set-passphrase`, and consider `./bridge revoke-all`.
 - Browser requests with a foreign `Origin` are rejected. Request bodies are
   capped (1 MB for `/mcp`).
 - Only registered project ids are accepted. Instruction and context files must
@@ -1853,9 +1902,11 @@ stopped with the bridge), `max_concurrent_tasks`, and `claude` defaults.
 `effort`, `max_budget_usd`, `disallowed_tools` (replaces the defaults),
 `extra_disallowed_tools` (adds to them), `remove_env`, `executable`.
 
-Multi-project registration, branch policy, isolation rules and
-Monitor project selection are documented in
-[docs/MULTI_PROJECT.md](docs/MULTI_PROJECT.md). Top-level
+Register each repository as one `projects` entry with a unique `id` and an
+absolute `path`; each project needs its own, non-overlapping worktree (see
+"Setup on macOS"). `branch` and `allowed_branches` name the branch(es) a
+task may run on. Clients choose only among registered project ids, and the
+Monitor's project selection is described under "Live dashboard". Top-level
 `workspace_root` (optional) confines every project path.
 
 Project keys: `id`, `name`, `path`, `branch`, `allowed_branches`,
@@ -1932,6 +1983,17 @@ dart test        # unit, OAuth/HTTP, execution, review and headless-browser test
 ```bash
 dart analyze
 ```
+```bash
+dart run tool/build_monitor.dart                 # Monitor tests, analysis and release build into web/monitor_flutter
+(cd frontend && flutter analyze && flutter test) # Flutter Monitor tests only
+```
+
+There are two Monitors. The Flutter Monitor at `/monitor` is the web app in `frontend/`, served from its build in
+`web/monitor_flutter` (not in git). `./bridge check`, `serve` and `up` (and `start`, `run`, `restart`) build it
+when it is missing or older than `frontend/`. Without Flutter, or when a build fails, they print a warning and carry
+on: an existing build keeps being served, and a missing one makes `/monitor` answer with a page explaining how to
+build it. The HTML Monitor at `/monitor/html/` is `web/monitor` served as-is, with no build. The headless-browser
+tests for the Flutter Monitor skip until it has been built; those for the HTML Monitor always run.
 
 Layout: `bin/bridge_server.dart` (CLI), `lib/src/mcp` (protocol and tools),
 `lib/src/http` (transport), `lib/src/claude` (CLI arguments and stream
@@ -1940,12 +2002,13 @@ parsing), `lib/src/execution` (lifecycle and process groups),
 redaction), `lib/src/monitor` (dashboard events, metrics, SSE, security),
 `lib/src/review` (review evidence, error classes, completion records,
 batches),
-`lib/src/tunnel.dart` (tunnel process), and `web/monitor` (dashboard page).
+`lib/src/tunnel.dart` (tunnel process), `frontend/` (the Flutter Monitor) with
+`tool/build_monitor.dart` (builds it into `web/monitor_flutter`), and
+`web/monitor` (the HTML Monitor).
 
 ## Development worktrees
 
-Read [the shared worktree policy](docs/WORKTREE_POLICY.md) and
-[the current Claude/Codex handoff](docs/CLAUDE_WORKTREE_HANDOFF.md) before
-creating, moving or retiring a worktree. Persistent development belongs in
+Read [the worktree rules in AGENTS.md](../AGENTS.md#persistent-development-worktrees)
+before creating, moving or retiring a worktree. Persistent development belongs in
 visible siblings such as `project-codex` and `project-claude`; reuse existing
 worktrees and preserve all uncommitted work.

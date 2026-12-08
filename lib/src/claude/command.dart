@@ -125,11 +125,19 @@ List<String> buildClaudeArgs(
   if (!allowedPermissionModes.contains(c.permissionMode)) {
     throw StateError('Refusing permission mode ${c.permissionMode}.');
   }
+  // Git's config files are readable inside the sandbox (git status needs
+  // them); its plaintext credential stores never are, by either the Read
+  // tool or a sandboxed shell.
+  final gitConfig = c.filesystemReadPaths == null
+      ? const <String>[]
+      : gitConfigReadPaths();
+  final gitCredentials = gitCredentialPaths();
   final settings = {
     'permissions': {
       'deny': [
         ...c.disallowedTools,
         for (final path in protectedPersonalPaths()) 'Read(/$path/**)',
+        for (final path in gitCredentials) 'Read(/$path)',
         if (c.filesystemReadPaths != null)
           for (final path in c.filesystemReadPaths!) 'Edit(/$path/**)',
       ],
@@ -141,9 +149,9 @@ List<String> buildClaudeArgs(
       'autoAllowBashIfSandboxed': false,
       'allowUnsandboxedCommands': false,
       'filesystem': {
-        'denyRead': ['~/', ...protectedPersonalPaths()],
-        'allowRead': [project.path, ...c.filesystemReadPaths!],
-        'denyWrite': c.filesystemReadPaths!,
+        'denyRead': ['~/', ...protectedPersonalPaths(), ...gitCredentials],
+        'allowRead': [project.path, ...c.filesystemReadPaths!, ...gitConfig],
+        'denyWrite': [...c.filesystemReadPaths!, ...gitConfig],
       },
     },
   };

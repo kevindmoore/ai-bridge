@@ -461,7 +461,7 @@ void main() {
       expect(items(), isEmpty);
       expect((reg.list()['removed'] as List).single, containsPair('id', id));
       now = now.add(const Duration(hours: 2));
-      await subs.unsubscribe('principal-1', subscribeParams('demo', chatgptCallback)); // no-op tombstone path
+      subs.unsubscribe('principal-1', subscribeParams('demo', chatgptCallback)); // no-op tombstone path
       subs.remove(id);
       await chatgpt('demo');
       expect(item(id)['reappeared_after_removal'], isTrue);

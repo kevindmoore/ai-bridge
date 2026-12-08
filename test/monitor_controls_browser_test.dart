@@ -23,7 +23,8 @@ void main() {
     server = BridgeHttpServer(config: h.config, mcp: McpProtocol(h.tools));
     server.monitor = MonitorRoutes(
       service: h.monitor,
-      webRoot: legacyMonitorWebRoot,
+      webRoot: monitorWebRoot,
+      htmlRoot: htmlMonitorRoot,
       port: () => server.port,
       allowStop: true,
       allowLaunch: true,
@@ -54,7 +55,7 @@ void main() {
   }
 
   Future<void> open() async {
-    await chrome.navigate('http://127.0.0.1:${server.port}/monitor');
+    await chrome.navigate('http://127.0.0.1:${server.port}/monitor/html/');
     await chrome.waitFor('!!(window.__monitor && window.__monitor.S.overview)');
   }
 

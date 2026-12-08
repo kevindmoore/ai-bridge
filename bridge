@@ -55,6 +55,43 @@ swift_build() {
   fi
 }
 
+# The Flutter Monitor at /monitor is the app in frontend/, built into web/monitor_flutter (not in git, so a fresh
+# clone has none). Built when missing or older than its sources; needs Flutter (`flutter` on PATH, or FLUTTER_BIN).
+# Without Flutter this only warns: the HTML Monitor at /monitor/html/ (web/monitor) needs no build.
+monitor_build() {
+  if [ "${_BRIDGE_MONITOR_CHECKED:-}" = 1 ]; then
+    return 0
+  fi
+  export _BRIDGE_MONITOR_CHECKED=1
+  local stamp="$DIR/web/monitor_flutter/release-manifest.json"
+  if [ -f "$stamp" ] && [ -f "$DIR/web/monitor_flutter/index.html" ] && [ -z "$(find "$DIR/frontend/lib" "$DIR/frontend/web" "$DIR/frontend/assets" "$DIR/frontend/pubspec.yaml" "$DIR/frontend/pubspec.lock" "$DIR/tool/build_monitor.dart" -newer "$stamp" -print -quit)" ]; then
+    return 0
+  fi
+  local flutter="${FLUTTER_BIN:-flutter}"
+  if ! command -v "$flutter" >/dev/null 2>&1; then
+    if [ -f "$stamp" ]; then
+      echo "Warning: the Monitor build is older than frontend/, but Flutter ($flutter) is not installed, so it was not rebuilt. /monitor serves the previous build." >&2
+      return 0
+    fi
+    cat >&2 <<EOF
+Warning: the Flutter Monitor (/monitor) has not been built, and Flutter ($flutter) was not found to build it.
+Install Flutter (https://docs.flutter.dev/get-started/install) and put it on PATH, or set FLUTTER_BIN, then run:
+dart run tool/build_monitor.dart. Until then /monitor explains this, and the HTML Monitor works at /monitor/html/.
+EOF
+    return 0
+  fi
+  require_canonical
+  echo "Building the Monitor (Flutter web: tests, analysis and a release build; this takes a few minutes)..." >&2
+  if ! (cd "$DIR" && dart run tool/build_monitor.dart >&2); then
+    if [ -f "$stamp" ]; then
+      echo "Warning: the Monitor rebuild failed (see above); /monitor serves the previous build." >&2
+      return 0
+    fi
+    echo "Warning: the Flutter Monitor could not be built (see above); the HTML Monitor works at /monitor/html/. Fix it, then run: dart run tool/build_monitor.dart" >&2
+    return 0
+  fi
+}
+
 state_dir() {
   "$BIN" check --config "$CONFIG" >/dev/null
   python3 -c 'import json,os,sys; c=json.load(open(sys.argv[1])); print(os.path.expanduser(c.get("state_dir","~/.ai-bridge")))' "$CONFIG"
@@ -81,6 +118,10 @@ EOF
 
 cmd="${1:-}"; shift || true
 build
+# Every command that serves /monitor, and check, first make sure the Monitor is built and current.
+case "$cmd" in
+  check|serve|up|start|run|restart) monitor_build ;;
+esac
 case "$cmd" in
   help|-h|--help) usage; exit 0 ;;
   "")    usage; exit 64 ;;

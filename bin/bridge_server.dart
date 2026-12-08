@@ -44,6 +44,10 @@ Commands:
   issue-token      Print a short-lived access token for local testing.
                    [--minutes N] (default 60)
   revoke-all       Revoke every OAuth client and token (forces ChatGPT to reconnect).
+  unlock           End the passphrase lockout (5 wrong passphrases lock the
+                   approval page and remote dashboard sign-in for 15 minutes)
+                   and the client registration rate limit, also in the running
+                   bridge. Local only; restarts nothing.
   submit           Fallback for read-only ChatGPT plans: read an assignment from
                    stdin and start it through the running bridge.
                    --project id [--session new] [--allow-repeat]
@@ -182,6 +186,13 @@ Future<void> main(List<String> argv) async {
     case 'revoke-all':
       oauth().revokeAll();
       stdout.writeln('All OAuth clients and tokens revoked.');
+    case 'unlock':
+      oauth().unlock();
+      stdout.writeln(
+        'Passphrase lockout and client registration limit cleared. The '
+        'running bridge applies it at the next attempt; nothing was '
+        'restarted.',
+      );
     case 'submit':
       final assignment = await stdin.transform(utf8.decoder).join();
       exit(
@@ -485,10 +496,11 @@ Future<void> _serve(
       );
       exit(69);
     }
-    if (waited == 0)
+    if (waited == 0) {
       guard.standby(
         'another bridge server holds the state lock; this one takes over when it exits',
       );
+    }
     await Future<void>.delayed(const Duration(seconds: 2));
     if (signalled) {
       guard.stopped('stopped while on standby');
@@ -680,8 +692,9 @@ Future<void> _serve(
       final latest = executions.recent(projectId, limit: 1).firstOrNull;
       if (latest != null &&
           automation.continuation.evaluate(projectId)?.reviewed == true &&
-          executions.activeFor(projectId) == null)
+          executions.activeFor(projectId) == null) {
         continueAfterReview(latest);
+      }
     } catch (e) {
       log('MCP events: reconciliation for $projectId failed: $e');
     }
@@ -805,6 +818,7 @@ Future<void> _serve(
     service: monitor,
     peer: LocalPeer(connections: server.connections),
     webRoot: _webRoot(),
+    htmlRoot: _htmlRoot(),
     port: () => server.port,
     allowStop: config.monitorAllowStop,
     allowLaunch: config.monitorAllowLaunch,
@@ -2241,8 +2255,16 @@ Future<int> _openMonitor(
   return 0;
 }
 
-/// `web/monitor` next to `bin/` (dart run) or `build/` (compiled binary).
+/// The Flutter Monitor build, `web/monitor_flutter` next to `bin/` (dart run)
+/// or `build/` (compiled binary). `dart run tool/build_monitor.dart` (or
+/// `./bridge check`, `serve` and `up`) creates it.
 String _webRoot() {
+  final script = File.fromUri(Platform.script);
+  return '${script.parent.parent.path}/web/monitor_flutter';
+}
+
+/// The HTML Monitor, `web/monitor`, served at `/monitor/html/` (no build step).
+String _htmlRoot() {
   final script = File.fromUri(Platform.script);
   return '${script.parent.parent.path}/web/monitor';
 }
@@ -2890,7 +2912,7 @@ Future<int> _relayVerify(BridgeConfig config) async {
     for (final p in [
       '/monitor/api/overview',
       '/monitor/api/bridge-events',
-      '/monitor/assets/monitor.js',
+      '/monitor/main.dart.js',
     ]) {
       final x = await httpProbe('GET', '${r.url}$p');
       check('Needs sign-in: $p', x.$1 == 401, 'HTTP ${x.$1 ?? '-'}');

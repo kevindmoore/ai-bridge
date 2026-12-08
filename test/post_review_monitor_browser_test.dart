@@ -37,7 +37,8 @@ void main() {
       );
       server.monitor = MonitorRoutes(
         service: h.monitor,
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
+        htmlRoot: htmlMonitorRoot,
         port: () => server.port,
       );
       await server.start();
@@ -58,7 +59,7 @@ void main() {
         'status': 'reviewed',
         'acceptance_met': true,
       });
-      await chrome.navigate('http://127.0.0.1:${server.port}/monitor');
+      await chrome.navigate('http://127.0.0.1:${server.port}/monitor/html/');
       await chrome.waitFor(
         "document.getElementById('os-automation').textContent.includes('manual authority')",
       );
@@ -75,7 +76,7 @@ void main() {
         fromExecution: e.id,
         maxTaskMinutes: 12,
       );
-      await chrome.navigate('http://127.0.0.1:${server.port}/monitor');
+      await chrome.navigate('http://127.0.0.1:${server.port}/monitor/html/');
       await chrome.waitFor(
         "document.getElementById('os-automation').textContent.includes('Only the substantial fixture')",
       );
@@ -100,7 +101,7 @@ void main() {
         'next_action_reason':
             'The defined fixture objective and all required checks are complete.',
       });
-      await chrome.navigate('http://127.0.0.1:${server.port}/monitor');
+      await chrome.navigate('http://127.0.0.1:${server.port}/monitor/html/');
       await chrome.waitFor(
         "document.getElementById('os-headline').textContent.includes('Development goal completed')",
       );

@@ -5,6 +5,7 @@ import 'package:signals_flutter/signals_flutter.dart';
 import '../data/bridge_api.dart';
 import '../data/events.dart';
 import '../data/models.dart';
+import '../data/project_selection.dart' as storage;
 import 'connection_warning.dart';
 import 'diagnostics.dart';
 
@@ -66,6 +67,12 @@ class MonitorController {
       scope = signal<OwnerScope?>(null);
   final decisions = signal<List<OwnerDecision>>([]),
       closedDecisions = signal<List<OwnerDecision>>([]),
+
+      /// Open owner decisions in every project (the Approvals list); [decisions] is the selected project's.
+      allDecisions = signal<List<OwnerDecision>>([]),
+
+      /// Notification ids dismissed by the owner, kept reactive across responsive layout slots.
+      dismissedNotices = signal<Set<String>>(storage.dismissedNotices()),
       connected = signal(false),
       busy = signal(false);
   final notice = signal('');
@@ -389,6 +396,7 @@ class MonitorController {
     final relevant = {
       for (final k in [
         'projects',
+        'awaiting_review',
         'read_only',
         'allow_launch',
         'allow_stop',
@@ -669,6 +677,11 @@ class MonitorController {
               (v) => v.map((d) => d.raw).toList(),
             );
             _set(
+              allDecisions,
+              objects(owner['needs_decision']).map(OwnerDecision.new).toList(),
+              (v) => v.map((d) => d.raw).toList(),
+            );
+            _set(
               closedDecisions,
               (objects(owner['history'])
                   .where((d) => d['project'] == pid)
@@ -922,6 +935,13 @@ class MonitorController {
     notice.value = 'Your session ended. Nothing was discarded; sign in again to continue. Unsent text on this page is preserved until you leave it.';
   }
 
+  void dismissNotice(String id) {
+    storage.dismissNotice(id);
+    if (!dismissedNotices.peek().contains(id)) {
+      dismissedNotices.value = {...dismissedNotices.peek(), id};
+    }
+  }
+
   Future<void> dispose() async {
     if (_closed) return;
     _closed = true;
@@ -946,6 +966,8 @@ class MonitorController {
     scope.dispose();
     decisions.dispose();
     closedDecisions.dispose();
+    allDecisions.dispose();
+    dismissedNotices.dispose();
     connected.dispose();
     connectionWarning.dispose();
     busy.dispose();

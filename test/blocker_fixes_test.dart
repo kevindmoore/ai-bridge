@@ -85,24 +85,6 @@ void main() {
     );
   }
 
-  Future<Map<String, Object?>> plan(
-    Execution e, {
-    String? hypothesis = 'different-evidence-backed-hypothesis',
-    bool auto = true,
-    String? text,
-  }) => h.tool('propose_next_assignment', {
-    'project': 'demo',
-    'follows_execution_id': e.id,
-    'assignment':
-        text ??
-        'Implement and verify a different evidence-backed greeting mechanism, preserving its baseline and focused controls. MODE=greet',
-    'objective': 'Complete the different greeting milestone',
-    'acceptance_criteria':
-        'Greeting checks pass, no baseline safety gate is weakened.',
-    'starts_automatically': auto,
-    'hypothesis_id': ?hypothesis,
-  });
-
   test('a changed effort workspace is an owner blocker naming both folders, not a reviewer republish', () async {
     final e = await rejected();
     grant(e);
@@ -135,7 +117,7 @@ void main() {
     expect(h.automation.rejectedHypothesisBlock('demo', e.id, null, e.promptSha256), contains('already rejected'));
     expect(h.automation.rejectedHypothesisBlock('demo', e.id, null, 'sha-new', continuationKind: 'correction'), isNull);
     expect(
-      h.automation.rejectedHypothesisBlock('demo', e.id, null, e.promptSha256 ?? 'x', continuationKind: 'correction'),
+      h.automation.rejectedHypothesisBlock('demo', e.id, null, e.promptSha256, continuationKind: 'correction'),
       contains('already rejected'),
     );
     expect(

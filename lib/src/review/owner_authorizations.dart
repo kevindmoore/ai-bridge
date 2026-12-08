@@ -93,7 +93,8 @@ class AssignmentScope {
   /// The owner authorization this scope names although it declares nothing that authorization could cover (no
   /// protected operation), or null. Such a link is obsolete, typically carried from the protected
   /// work a routine correction follows: the launch refuses it ([OwnerAuthorizations.cover]) rather than guess, and the
-  /// proposer removes it explicitly with `release_owner_authorization_id` (docs/PROPOSAL_AUTHORITY_LINKAGE.md).
+  /// proposer removes it explicitly with `release_owner_authorization_id` (authority linkage, in automation.dart:
+  /// omitting the id keeps the link, another id replaces it, the release removes it).
   String? get unusedAuthorization =>
       authorizationId != null && protectedOperations.isEmpty ? authorizationId : null;
 
@@ -546,10 +547,11 @@ class OwnerAuthorizations {
       if (a == null) {
         throw ArgumentError('Unknown authorization "$id" for $projectId.');
       }
-      if (expectedRecord != null && jsonEncode(a) != jsonEncode(expectedRecord))
+      if (expectedRecord != null && jsonEncode(a) != jsonEncode(expectedRecord)) {
         throw StateError(
           'Authorization changed while this action was waiting; refresh before acting.',
         );
+      }
       if (a['state'] == 'revoked') return {...a, 'unchanged': true};
       final now = DateTime.now().toUtc().toIso8601String();
       a['state'] = 'revoked';
@@ -664,8 +666,9 @@ class OwnerAuthorizations {
         'Authorization $authorizationId is not a decision grant.',
       );
     }
-    if (a['state'] != 'granted')
+    if (a['state'] != 'granted') {
       throw StateError('Authorization $authorizationId is ${a['state']}.');
+    }
     final existing = [
       for (final b in (a['bindings'] as List?) ?? const [])
         if (b is Map &&

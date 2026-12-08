@@ -43,8 +43,8 @@ Widget metadata(String label, String value) => Padding(
   ),
 );
 
-/// Readable line length on ultrawide displays; every page body is bounded to it.
-const overviewMaxWidth = 1200.0;
+/// Pages fill the window beside the navigation rail; no width cap.
+const overviewMaxWidth = double.infinity;
 Widget contentFrame(Widget child, {double maxWidth = double.infinity}) => Align(
   alignment: Alignment.topCenter,
   child: ConstrainedBox(

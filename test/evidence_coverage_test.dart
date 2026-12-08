@@ -297,12 +297,13 @@ void main() {
           '$finalAnalyzerText\nEXIT_STATUS=$finalAnalyzerExit\n',
           modified: at(445),
         );
-        if (finalTestsTarget != null)
+        if (finalTestsTarget != null) {
           write(
             '.runs/final/tests_final.txt',
             '$finalTestsText\nEXIT_STATUS=$finalTestsExit\n',
             modified: at(446),
           );
+        }
       }
       await replay([
         ...withRoot(realRun: realRun),

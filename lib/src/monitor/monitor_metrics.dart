@@ -371,8 +371,9 @@ Map<String, Object?>? failureResolvedBy(
   if (analyzerPass != null) {
     // The failure was the analyzer's alone: the same run's test runner
     // reported a complete pass with zero failures. No test needs covering.
-    if (f['failure_family'] == 'analyzer' && _testsPassedInRun(f))
+    if (f['failure_family'] == 'analyzer' && _testsPassedInRun(f)) {
       return analyzerPass;
+    }
   }
   final passes = candidates.where(canResolve);
   if (f['kind'] != 'test') {

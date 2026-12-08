@@ -433,8 +433,9 @@ Future<ErrorReport> classifyErrors({
   items.removeWhere((x) {
     if (x.category != 'subagent_error') return false;
     final original = reported['${x.evidence['target'] ?? ''}'];
-    if (original == null || '${x.evidence['target'] ?? ''}'.isEmpty)
+    if (original == null || '${x.evidence['target'] ?? ''}'.isEmpty) {
       return false;
+    }
     (original.evidence['duplicate_reports'] ??= <String>[]);
     (original.evidence['duplicate_reports'] as List).add(x.eventId ?? x.title);
     return true;

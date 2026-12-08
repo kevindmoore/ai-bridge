@@ -50,7 +50,7 @@ void main() {
         connections: server.connections,
         lookup: (_, _) async => peer(),
       ),
-      webRoot: legacyMonitorWebRoot,
+      webRoot: monitorWebRoot,
       port: () => server.port,
     );
     await server.start();

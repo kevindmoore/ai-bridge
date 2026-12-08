@@ -42,7 +42,7 @@ void main() {
     server.monitor =
         MonitorRoutes(
             service: service,
-            webRoot: legacyMonitorWebRoot,
+            webRoot: monitorWebRoot,
             port: () => server.port,
           )
           ..remote = RemoteMonitorAccess(
@@ -119,7 +119,7 @@ void main() {
     for (final (path, accept) in [
       ('/monitor/api/approvals', html),
       ('/monitor/api/approvals', 'application/json'),
-      ('/monitor/preview/', html),
+      ('/monitor/main.dart.js', html),
       ('/monitor/some/page', html),
     ]) {
       final r = await send('GET', path, accept: accept);

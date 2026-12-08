@@ -19,6 +19,9 @@ import 'state/overview_model.dart' show formatLocal;
 import 'ui/common.dart';
 import 'ui/dashboard.dart';
 import 'ui/details.dart';
+import 'ui/header_extras.dart' show HeaderButtons;
+import 'ui/owner_actions.dart'
+    show ProposalDecisionPage, proposalAwaitingApproval;
 import 'ui/settings.dart';
 import 'ui/subscriptions.dart';
 import 'ui/start_task.dart';
@@ -155,8 +158,9 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
               excludeHeaderSemantics: true,
               title: Row(
                 children: [
+                  // The product name; phones keep room for the project picker.
                   Text(
-                    box.maxWidth >= 480 ? 'AI Bridge' : 'Bridge',
+                    box.maxWidth >= 600 ? 'AI Bridge Monitor' : 'AI Bridge',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(width: 20),
@@ -196,6 +200,8 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
                 ],
               ),
               actions: [
+                // Labelled buttons on wide screens, icons with badges on tablets; phones show them in the controls row.
+                if (box.maxWidth >= 600) HeaderButtons(c: c, compact: !wide),
                 SignalBuilder(
                   builder: (context) => c.overview.value?.readOnly == true
                       ? IconButton(
@@ -304,7 +310,7 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
                         child: SelectionArea(
                           child: Column(
                             children: [
-                              _Controls(c: c),
+                              _Controls(c: c, phone: box.maxWidth < 600),
                               Expanded(
                                 child: IndexedStack(
                                   index: screen,
@@ -407,8 +413,9 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
 }
 
 class _Controls extends StatelessWidget {
-  const _Controls({required this.c});
+  const _Controls({required this.c, this.phone = false});
   final MonitorController c;
+  final bool phone;
   @override
   Widget build(BuildContext context) => SignalBuilder(
     builder: (context) {
@@ -417,6 +424,17 @@ class _Controls extends StatelessWidget {
       final writable = c.connected.value && !c.busy.value;
       final current = c.automation.value;
       final state = current?.project == p.id ? current!.state : p.automation;
+      // A proposal waiting for the owner gets the primary action; New Task then becomes secondary.
+      final waiting = proposalAwaitingApproval(c);
+      final VoidCallback? newTask = writable && o.allowLaunch && p.active == null
+          ? () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => StartTaskPage(c: c, project: p),
+              ),
+            )
+          : null;
+      const newTaskLabel = Text('New Task…');
       return Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
         child: contentFrame(
@@ -425,16 +443,34 @@ class _Controls extends StatelessWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.tonal(
-                onPressed: writable && o.allowLaunch && p.active == null
-                    ? () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => StartTaskPage(c: c, project: p),
-                        ),
+              if (waiting != null)
+                FilledButton(
+                  key: const Key('review-approve-next'),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => ProposalDecisionPage(
+                        c: c,
+                        assignment: waiting,
+                        project: p.id,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Review & approve next task'),
+                ),
+              Tooltip(
+                message: 'Start a new task that you write yourself',
+                child: waiting == null
+                    ? FilledButton(
+                        key: const Key('new-task'),
+                        onPressed: newTask,
+                        child: newTaskLabel,
                       )
-                    : null,
-                child: const Text('Start Task'),
+                    : FilledButton.tonal(
+                        key: const Key('new-task'),
+                        onPressed: newTask,
+                        child: newTaskLabel,
+                      ),
               ),
               const SizedBox(
                 height: 24,
@@ -469,6 +505,7 @@ class _Controls extends StatelessWidget {
                       : null,
                   child: const Text('Stop Automation'),
                 ),
+              if (phone) HeaderButtons(c: c, compact: true),
             ],
           ),
           maxWidth: overviewMaxWidth,

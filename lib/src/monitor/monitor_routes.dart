@@ -11,8 +11,9 @@ import 'monitor_remote.dart';
 import 'monitor_security.dart';
 import 'monitor_state.dart';
 
-/// Static files served for the dashboard. Only these names are reachable.
-const _assets = {
+/// Static files of the HTML Monitor (`web/monitor`), served under
+/// `/monitor/html/assets/`. Only these names are reachable.
+const _htmlAssets = {
   'monitor.css': 'text/css; charset=utf-8',
   'monitor.js': 'text/javascript; charset=utf-8',
   'render.js': 'text/javascript; charset=utf-8',
@@ -39,6 +40,11 @@ const _assets = {
 /// Entry point for every `/monitor` request: `http://127.0.0.1:<port>/monitor`
 /// works permanently, with no login link or session to expire.
 ///
+/// Two Monitors share the same API, sessions and checks; the owner picks one
+/// by address. `/monitor` is the Flutter Monitor ([webRoot], the
+/// `web/monitor_flutter` build). `/monitor/html/` is the HTML Monitor
+/// ([htmlRoot], `web/monitor`), served with its own stricter CSP.
+///
 /// Requests that did not come straight from a browser on this Mac (tunnel
 /// or relay traffic, proxied requests, foreign Host headers, DNS
 /// rebinding) get a plain 404, so the public URL does not even reveal that
@@ -52,6 +58,7 @@ class MonitorRoutes {
     required this.service,
     LocalPeer? peer,
     required this.webRoot,
+    this.htmlRoot,
     required this.port,
     this.allowStop = false,
     this.allowLaunch = false,
@@ -69,6 +76,9 @@ class MonitorRoutes {
   final MonitorService service;
   final LocalPeer peer;
   final String webRoot;
+
+  /// The HTML Monitor's directory (`web/monitor`); null serves no HTML Monitor.
+  final String? htmlRoot;
   final int Function() port;
   final bool allowStop;
   final bool allowLaunch;
@@ -123,8 +133,9 @@ class MonitorRoutes {
   /// A `/monitor` request that arrived through the VPS relay listener
   /// (already checked for the relay hostname and the HTTPS proxy). Without
   /// [remote] it is a plain 404, as before. With it, the owner signs in
-  /// and gets the same dashboard, read-only (only GET is served) except for
-  /// owner actions in the Approval Center.
+  /// and gets the same dashboard with the remote owner controls granted by
+  /// the Bridge (Approval Center, New Task, automation controls, execution
+  /// stop, and MCP event subscriptions); viewer sessions remain read-only.
   Future<void> handleRemote(HttpRequest req) async {
     final r = remote;
     if (r == null) {
@@ -132,13 +143,14 @@ class MonitorRoutes {
     }
     _securityHeaders(req.response);
     if (!await r.admit(req)) return;
-    if (req.method != 'GET' && r.role(req) != 'owner')
+    if (req.method != 'GET' && r.role(req) != 'owner') {
       return _send(
         req,
         403,
         'application/json',
         '{"error":"owner_authentication_required"}',
       );
+    }
     // Verified owners may use the existing lifecycle and approval controls.
     // Each action retains same-origin, confirmation and scope validation.
     if (req.method != 'GET' &&
@@ -162,76 +174,120 @@ class MonitorRoutes {
     String? Function()? remoteRole,
   }) async {
     final path = req.uri.path;
-    final preview =
-        path == '/monitor/preview' || path.startsWith('/monitor/preview/');
-    final root = path == '/monitor' || path == '/monitor/';
-    final flutter = preview || root && _flutterSelected();
-    _securityHeaders(req.response, flutter: flutter);
-    if (path == '/monitor/legacy' || path == '/monitor/legacy/') {
-      return _file(req, 'index.html', 'text/html; charset=utf-8');
-    }
-    if (preview &&
-        (path == '/monitor/preview' || path == '/monitor/preview/')) {
-      return _flutterFile(req, 'index.html');
+    if (path == '/monitor/html' || path.startsWith('/monitor/html/')) {
+      return _serveHtml(req, origins);
     }
     // The page itself holds no data, so top-level navigations are allowed
     // (Chrome reports redirected ones as cross-site). Everything that
     // returns data or code must be same-origin.
-    if (root) {
-      if (flutter) return _flutterFile(req, 'index.html');
-      return _file(req, 'index.html', 'text/html; charset=utf-8');
+    if (path == '/monitor' || path == '/monitor/') {
+      if (req.method != 'GET' && req.method != 'HEAD') {
+        return _send(req, 405, 'text/plain', 'Read-only static frontend.');
+      }
+      final root = _canonicalRoot();
+      if (root == null || !File('$root/index.html').existsSync()) {
+        return _notBuilt(req);
+      }
+      return _flutterFile(req, 'index.html');
     }
     if (!isSameOrigin(req, origins)) {
       return _send(req, 403, 'application/json', '{"error":"cross_origin"}');
     }
-    if (preview)
-      return _flutterFile(req, req.uri.pathSegments.skip(2).join('/'));
-    if (path.startsWith('/monitor/assets/')) {
-      final name = path.substring('/monitor/assets/'.length);
-      final type = _assets[name];
-      if (type == null) return _send(req, 404, 'text/plain', 'not found');
-      return _file(req, name, type);
-    }
     if (path.startsWith('/monitor/api/')) {
       return api.handle(req, readOnly: readOnly, remoteRole: remoteRole);
     }
-    return _send(req, 404, 'application/json', '{"error":"not_found"}');
+    return _flutterFile(req, req.uri.pathSegments.skip(1).join('/'));
   }
 
-  Directory get _flutterRoot =>
-      Directory('${Directory(webRoot).parent.path}/monitor_flutter');
+  /// The HTML Monitor: its page at `/monitor/html/` and its fixed list of
+  /// assets at `/monitor/html/assets/<name>`, with the HTML CSP (no inline
+  /// styles, no WebAssembly). It calls the same `/monitor/api`.
+  Future<void> _serveHtml(HttpRequest req, Set<String> origins) async {
+    req.response.headers.set('Content-Security-Policy', htmlContentSecurityPolicy);
+    final root = htmlRoot;
+    final path = req.uri.path;
+    if (root == null) {
+      return _send(req, 404, 'application/json', '{"error":"not_found"}');
+    }
+    if (req.method != 'GET' && req.method != 'HEAD') {
+      return _send(req, 405, 'text/plain', 'Read-only static frontend.');
+    }
+    if (path == '/monitor/html' || path == '/monitor/html/') {
+      return _htmlFile(req, root, 'index.html', 'text/html; charset=utf-8');
+    }
+    if (!isSameOrigin(req, origins)) {
+      return _send(req, 403, 'application/json', '{"error":"cross_origin"}');
+    }
+    const prefix = '/monitor/html/assets/';
+    final type = path.startsWith(prefix)
+        ? _htmlAssets[path.substring(prefix.length)]
+        : null;
+    if (type == null) return _send(req, 404, 'text/plain', 'not found');
+    return _htmlFile(req, root, path.substring(prefix.length), type);
+  }
 
-  String? _canonicalFlutterRoot() {
+  static Future<void> _htmlFile(
+    HttpRequest req,
+    String root,
+    String name,
+    String type,
+  ) async {
+    final f = File('$root/$name');
+    if (!f.existsSync()) {
+      return _send(
+        req,
+        404,
+        'text/plain',
+        'The HTML Monitor file $name is missing from web/monitor.',
+      );
+    }
+    return _send(req, 200, type, await f.readAsString());
+  }
+
+  /// The Flutter build directory, with symlinks resolved, or null when it is
+  /// missing or is a symlink to somewhere else (only files really inside the
+  /// checkout's own build are ever served).
+  String? _canonicalRoot() {
     try {
-      final parent = Directory(webRoot).parent.resolveSymbolicLinksSync();
-      final root = _flutterRoot.resolveSymbolicLinksSync();
-      return root == '$parent${Platform.pathSeparator}monitor_flutter'
-          ? root
-          : null;
+      final dir = Directory(webRoot).absolute;
+      final parent = dir.parent.resolveSymbolicLinksSync();
+      final root = dir.resolveSymbolicLinksSync();
+      final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
+      if (name == null) return null;
+      return root == '$parent${Platform.pathSeparator}$name' ? root : null;
     } on FileSystemException {
       return null;
     }
   }
 
-  bool _flutterSelected() {
-    try {
-      final selection = jsonDecode(
-        File('$webRoot/frontend-selection.json').readAsStringSync(),
-      );
-      return selection is Map &&
-          selection['frontend'] == 'flutter' &&
-          _canonicalFlutterRoot() != null &&
-          File('${_canonicalFlutterRoot()}/index.html').existsSync();
-    } on FileSystemException {
-      return false;
-    } on FormatException {
-      return false;
-    }
+  /// `/monitor` when the Flutter build is missing: say how to build it rather
+  /// than showing a blank page or a server error.
+  static Future<void> _notBuilt(HttpRequest req) {
+    log('The Monitor has not been built (web/monitor_flutter is missing).');
+    req.response.headers.set(HttpHeaders.retryAfterHeader, '60');
+    return _send(
+      req,
+      503,
+      'text/html; charset=utf-8',
+      '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+          '<meta name="viewport" content="width=device-width, initial-scale=1">'
+          '<title>AI Bridge Monitor is not built</title></head><body>'
+          '<h1>The AI Bridge Monitor has not been built yet</h1>'
+          '<p>The Monitor is a Flutter web app. Build it from the AI Bridge '
+          'folder with:</p><pre>dart run tool/build_monitor.dart</pre>'
+          '<p><code>./bridge check</code>, <code>./bridge serve</code> and '
+          '<code>./bridge up</code> also build it automatically when Flutter '
+          'is installed. Then reload this page.</p>'
+          '<p>The HTML Monitor needs no build: '
+          '<a href="/monitor/html/">open the HTML Monitor</a>.</p>'
+          '</body></html>',
+    );
   }
 
   Future<void> _flutterFile(HttpRequest req, String name) async {
-    if (req.method != 'GET' && req.method != 'HEAD')
+    if (req.method != 'GET' && req.method != 'HEAD') {
       return _send(req, 405, 'text/plain', 'Read-only static frontend.');
+    }
     final parts = name.split('/');
     if (parts.any(
       (s) =>
@@ -240,8 +296,9 @@ class MonitorRoutes {
           s == '..' ||
           s.contains('\\') ||
           s.contains('\u0000'),
-    ))
+    )) {
       return _send(req, 404, 'text/plain', 'not found');
+    }
     const types = {
       'html': 'text/html; charset=utf-8',
       'js': 'text/javascript; charset=utf-8',
@@ -261,55 +318,54 @@ class MonitorRoutes {
     final type = name == 'assets/NOTICES'
         ? 'text/plain; charset=utf-8'
         : types[name.split('.').last];
-    if (type == null || name.endsWith('.html') && name != 'index.html')
+    if (type == null || name.endsWith('.html') && name != 'index.html') {
       return _send(req, 404, 'text/plain', 'not found');
+    }
     try {
-      final root = _canonicalFlutterRoot();
+      final root = _canonicalRoot();
       if (root == null) return await _send(req, 404, 'text/plain', 'not found');
       final file = File('$root/$name');
       if (!file.existsSync() ||
           !file.resolveSymbolicLinksSync().startsWith(
             '$root${Platform.pathSeparator}',
-          ))
+          )) {
         return await _send(req, 404, 'text/plain', 'not found');
+      }
       req.response
         ..statusCode = 200
         ..headers.set('Content-Type', type);
       if (req.method != 'HEAD') await req.response.addStream(file.openRead());
       return await req.response.close();
     } on FileSystemException {
-      return _send(
-        req,
-        404,
-        'text/plain',
-        'Flutter preview has not been built.',
-      );
+      return _send(req, 404, 'text/plain', 'not found');
     }
   }
 
-  Future<void> _file(HttpRequest req, String name, String type) async {
-    final f = File('$webRoot/$name');
-    if (!f.existsSync()) {
-      return _send(req, 500, 'text/plain', 'Dashboard file missing: $name');
-    }
-    return _send(req, 200, type, await f.readAsString());
-  }
+  /// Content-Security-Policy of every `/monitor` response. Flutter web needs
+  /// WebAssembly, inline styles it sets itself, blob workers and a base href;
+  /// nothing may come from another origin, frame the page or submit a form.
+  static const contentSecurityPolicy =
+      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
+      "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+      "img-src 'self' data: blob:; font-src 'self' data:; "
+      "worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; "
+      "form-action 'none'";
 
-  static void _securityHeaders(HttpResponse r, {bool flutter = false}) {
+  /// Content-Security-Policy of the HTML Monitor (`/monitor/html/`): scripts
+  /// and styles only from its own files, nothing inline.
+  static const htmlContentSecurityPolicy =
+      "default-src 'none'; script-src 'self'; style-src 'self'; "
+      "connect-src 'self'; img-src 'self' data:; "
+      "frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+  static void _securityHeaders(HttpResponse r) {
     r.headers
       ..set('Cache-Control', 'no-store')
       ..set('X-Frame-Options', 'DENY')
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('Referrer-Policy', 'no-referrer')
       ..set('Cross-Origin-Resource-Policy', 'same-origin')
-      ..set(
-        'Content-Security-Policy',
-        flutter
-            ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
-            : "default-src 'none'; script-src 'self'; style-src 'self'; "
-                  "connect-src 'self'; img-src 'self' data:; "
-                  "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-      );
+      ..set('Content-Security-Policy', contentSecurityPolicy);
   }
 
   static Future<void> _send(
@@ -320,8 +376,8 @@ class MonitorRoutes {
   ) async {
     req.response
       ..statusCode = status
-      ..headers.set('Content-Type', type)
-      ..add(utf8.encode(body));
+      ..headers.set('Content-Type', type);
+    if (req.method != 'HEAD') req.response.add(utf8.encode(body));
     await req.response.close();
   }
 }

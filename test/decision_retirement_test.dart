@@ -39,7 +39,7 @@ void main() {
     );
     server.monitor = MonitorRoutes(
       service: h.monitor,
-      webRoot: legacyMonitorWebRoot,
+      webRoot: monitorWebRoot,
       port: () => server.port,
     );
     await server.start();
@@ -285,7 +285,7 @@ void main() {
         project: 'other',
       );
       final settled = await raise('A third choice: A or B?');
-      await h.decisions.decideByUser(
+      h.decisions.decideByUser(
         'demo',
         settled,
         userRequest: 'I choose option A for this.',

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ai_bridge/bridge.dart';
-import 'package:ai_bridge/src/mcp/subscription_registry.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

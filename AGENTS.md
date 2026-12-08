@@ -24,9 +24,8 @@ worktrees are permitted only for explicitly disposable test fixtures.
   Preserve historical evidence and pending patches; update current development
   references without rewriting execution records.
 
-Read `docs/WORKTREE_POLICY.md` and `docs/CLAUDE_WORKTREE_HANDOFF.md` before
-worktree operations. These are agent workflow requirements, not a global Git
-hook or application filesystem sandbox.
+These are agent workflow requirements, not a global Git hook or application
+filesystem sandbox.
 
 These rules are permanent. They apply to every change in this repository.
 
@@ -304,7 +303,16 @@ Keep these. Do not change them without the user's explicit instruction.
 - the duplicate-assignment window;
 - no automatic resend of an uncertain handoff;
 - relay stops for a rejected key or a changed host key;
-- fenced review tokens, which reject stale decisions.
+- fenced review tokens, which reject stale decisions;
+- the owner passphrase lockout (5 wrong passphrases in 15 minutes lock the
+  OAuth consent page and remote dashboard sign-in; `./bridge unlock` ends
+  it);
+- OAuth dynamic client registration bounds (owner-authorized 2026-12-08),
+  because anyone who reaches the tunnel may register: 5 redirect URIs per
+  client and 512 bytes per URI, 10 registrations per 10 minutes
+  (`./bridge unlock` clears it), 50 registered clients (a new one replaces
+  the oldest client holding no live token), 24 hours for a client that
+  never completed authorization, and 64 consent requests waiting in memory.
 
 **Removed by the user's decision, never to be reintroduced:**
 - `max_unproductive_corrections` and any corrective-cycle count;

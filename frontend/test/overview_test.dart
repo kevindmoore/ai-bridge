@@ -577,7 +577,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('desktop shows four metrics in one row within a bounded width', (
+  testWidgets('desktop shows four metrics in one row across the full window width', (
     t,
   ) async {
     await boot(t, [
@@ -588,9 +588,10 @@ void main() {
         t.getTopLeft(find.byKey(Key('metric-$k'))).dy,
     ];
     expect(tops.toSet(), hasLength(1));
+    // Full width: the page alone, less 24 of padding each side.
     expect(
       t.getSize(find.byKey(const Key('task-summary'))).width,
-      lessThanOrEqualTo(1200),
+      moreOrLessEquals(2400 - 48, epsilon: 1),
     );
     await t.pumpWidget(const SizedBox());
   });

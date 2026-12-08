@@ -97,7 +97,7 @@ void main() {
     // 4. Independent review, accepted. Authority permits a successor; nothing is proposed, queued or running.
     final pending = await h.tool('get_pending_handoff', {'project': 'demo', 'source': 'mcp_event'});
     // Stage one of the owner's two-message protocol is stated before the review, not after the next assignment.
-    expect('${pending['instructions']}', contains("I\'ve received the completion notice. I\'m reviewing the result and evaluating the next steps."));
+    expect('${pending['instructions']}', contains("I've received the completion notice. I'm reviewing the result and evaluating the next steps."));
     expect('${pending['instructions']}', contains('before reviewing'));
     await h.call('set_review_status', {
       'execution_id': a.id,

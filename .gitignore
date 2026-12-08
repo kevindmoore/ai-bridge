@@ -23,8 +23,8 @@ docs/rejected-experiment-evidence/
 /docs/ui-screenshots/
 /STATUS-ARCHIVE.md
 *.log
+# The Monitor's Flutter build (made by dart run tool/build_monitor.dart or ./bridge check).
 /web/monitor_flutter/
-/web/monitor/frontend-selection.json
 # Local marker naming the one checkout allowed to build and serve the Bridge.
 .bridge-canonical-checkout
 # Verification proofs hold copies of durable Bridge state (automation, completion, plan records): local only.

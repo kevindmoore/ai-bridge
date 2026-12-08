@@ -283,20 +283,24 @@ class MonitorOwnerActions {
     required bool remote,
     bool owner = false,
   }) async {
-    if (remote && !owner)
+    if (remote && !owner) {
       throw StateError('Server-verified owner authentication is required.');
-    if (remote && !remoteApprovalActions.contains(body['action']))
+    }
+    if (remote && !remoteApprovalActions.contains(body['action'])) {
       throw StateError(
         'This operation is unavailable remotely; only exact owner decisions and assignment approvals are supported.',
       );
-    if (remote && body['proposal_version'] is! String)
+    }
+    if (remote && body['proposal_version'] is! String) {
       throw StateError(
         'Refresh the exact proposal version before approving remotely.',
       );
+    }
     final p = service.manager.config.activeProject(project);
     final a = service.automation;
-    if (p == null || a == null || a.autonomy == null)
+    if (p == null || a == null || a.autonomy == null) {
       throw StateError('Owner automation controls are unavailable.');
+    }
     final action = body['action'];
     final caller = <String, Object?>{
       'channel': 'monitor',
@@ -308,12 +312,14 @@ class MonitorOwnerActions {
         : 'Authenticated local owner in the Monitor';
     final grants = OwnerAuthorizations(service.manager);
     if (action == 'authorize_proposal_scope') {
-      if (remote && service.manager.config.resumeRequiresLocal)
+      if (remote && service.manager.config.resumeRequiresLocal) {
         throw StateError(
           'This deployment explicitly restricts protected-operation authorization to the local owner; ordinary assignment approvals remain available remotely.',
         );
-      if (!allowLaunch || launch == null)
+      }
+      if (!allowLaunch || launch == null) {
         throw StateError('Launching through the Monitor is disabled.');
+      }
       final result = StateLock.run(
         '${service.manager.config.stateDir}/automation/$project.json.lock',
         () {
@@ -330,10 +336,11 @@ class MonitorOwnerActions {
           final existing = grants.cover(project, scope);
           if (body['confirmation'] != confirmation ||
               operations.isEmpty ||
-              (scope.authorizationId != null && existing.missing == null))
+              (scope.authorizationId != null && existing.missing == null)) {
             throw ArgumentError(
               'Confirm the exact declared protected scope; a valid covering authorization is already recorded.',
             );
+          }
           final grant = existing.missing == null
               ? existing.authorization!
               : grants.grant(
@@ -378,12 +385,14 @@ class MonitorOwnerActions {
       // and starting the exact assignment. Each half is persisted through its
       // supported path (owner authorization record, then proposal approval),
       // so a partial failure reports what is already saved and what remains.
-      if (remote && service.manager.config.resumeRequiresLocal)
+      if (remote && service.manager.config.resumeRequiresLocal) {
         throw StateError(
           'This deployment explicitly restricts protected-operation authorization to the local owner; ordinary assignment approvals remain available remotely.',
         );
-      if (!allowLaunch || launch == null)
+      }
+      if (!allowLaunch || launch == null) {
         throw StateError('Launching through the Monitor is disabled.');
+      }
       final saved = a.read(project)['planned'] as Map?;
       final recorded = saved?['approval'] as Map?;
       if (saved?['proposal_id'] == body['proposal_id'] &&
@@ -409,12 +418,13 @@ class MonitorOwnerActions {
                 : 'missing',
             'authorization': covered.authorization,
           };
-          if (e == null && saved['status'] == 'planned')
+          if (e == null && saved['status'] == 'planned') {
             return {
               ...await _launch(project, '${saved['proposal_id']}', saved),
               ...base,
               ..._journey(covered.missing == null, true),
             };
+          }
           return {
             ...base,
             'execution_id': e?.id,
@@ -450,15 +460,17 @@ class MonitorOwnerActions {
               namedGrant != null &&
               existing.missing == null;
           if (operations.isEmpty ||
-              (scope.authorizationId != null && namedGrant?['decision_id'] == null && namedGrantCovers))
+              (scope.authorizationId != null && namedGrant?['decision_id'] == null && namedGrantCovers)) {
             throw ArgumentError(
               'This assignment needs its own confirmation flow; combined authorization applies only to a plain declared protected scope without a named authorization.',
             );
+          }
           final confirmation = _combinedConfirmation(project, plan, scope);
-          if (body['confirmation'] != confirmation)
+          if (body['confirmation'] != confirmation) {
             throw ArgumentError(
               'Confirm the exact declared protected scope and starting this exact assignment.',
             );
+          }
           final grant = existing.missing == null
               ? existing.authorization!
               : grants.grant(
@@ -527,13 +539,15 @@ class MonitorOwnerActions {
       // The owner's waiting requests. Queuing, cancelling and undoing change only the queue; none
       // launches, approves or authorizes anything, and none touches the running task.
       final requestId = body['request_id'];
-      if (requestId is! String || requestId.length < 8)
+      if (requestId is! String || requestId.length < 8) {
         throw ArgumentError('A request id is required.');
+      }
       if (action == 'queue_request') {
         if (body['confirmation'] != '$action $project' ||
             body['title'] is! String ||
-            body['text'] is! String)
+            body['text'] is! String) {
           throw ArgumentError('Give the request a title and its full text.');
+        }
         final entry = a.requests.enqueue(
           project,
           title: body['title'] as String,
@@ -546,8 +560,9 @@ class MonitorOwnerActions {
       final queueId = body['queue_id'], version = body['proposal_version'];
       if (queueId is! String ||
           version is! String ||
-          body['confirmation'] != '$action $project $queueId')
+          body['confirmation'] != '$action $project $queueId') {
         throw ArgumentError('Confirm the exact project and request.');
+      }
       if (action == 'queue_move') {
         // Reordering changes only the order of waiting requests; nothing starts, nothing is approved.
         final to = body['to_position'];
@@ -641,27 +656,30 @@ class MonitorOwnerActions {
       final id = body['proposal_id'];
       if (id is! String ||
           body['proposal_version'] is! String ||
-          body['confirmation'] != '$action $project $id')
+          body['confirmation'] != '$action $project $id') {
         throw ArgumentError('Confirm the exact project and proposal.');
+      }
       final saved = a.read(project)['planned'] as Map?;
       if (saved?['proposal_id'] == id &&
           saved?['status'] == 'withdrawn' &&
           (saved?['withdrawal'] as Map?)?['request_version'] ==
-              body['proposal_version'])
+              body['proposal_version']) {
         return {
           'proposal': saved,
           'launch_state': 'withdrawn',
           'unchanged': true,
         };
+      }
       // Only the exact version shown, still planned and not started; a
       // stale predecessor does not prevent withdrawing.
       if (saved == null ||
           saved['proposal_id'] != id ||
           saved['status'] != 'planned' ||
-          canonicalSha256(saved) != body['proposal_version'])
+          canonicalSha256(saved) != body['proposal_version']) {
         throw StateError(
           'The exact proposal changed or was already decided. Refresh before acting.',
         );
+      }
       final plan = a.withdrawProposal(
         project,
         id,
@@ -672,8 +690,9 @@ class MonitorOwnerActions {
       return {'proposal': plan, 'launch_state': 'withdrawn'};
     }
     if (action == 'approve_proposal' || action == 'reject_proposal') {
-      if (!allowLaunch || launch == null)
+      if (!allowLaunch || launch == null) {
         throw StateError('Launching through the Monitor is disabled.');
+      }
       final saved = a.read(project)['planned'] as Map?;
       final recorded = saved?['approval'] as Map?;
       if (saved?['proposal_id'] == body['proposal_id'] &&
@@ -685,11 +704,12 @@ class MonitorOwnerActions {
         final e = service.manager.get('${saved?['execution_id']}');
         if (action == 'approve_proposal' &&
             e == null &&
-            saved?['status'] == 'planned')
+            saved?['status'] == 'planned') {
           return {
             ...await _launch(project, '${body['proposal_id']}', saved!),
             'unchanged': true,
           };
+        }
         return {
           'proposal': saved,
           'approval_state': recorded?['state'],
@@ -700,11 +720,13 @@ class MonitorOwnerActions {
           'unchanged': true,
         };
       }
-      if (body['proposal_version'] != null)
+      if (body['proposal_version'] != null) {
         _currentProposal(project, body, allowApproved: true);
+      }
       final id = body['proposal_id'];
-      if (id is! String || body['confirmation'] != '$action $project $id')
+      if (id is! String || body['confirmation'] != '$action $project $id') {
         throw ArgumentError('Confirm the exact project and proposal.');
+      }
       final plan = a.decideProposal(
         project,
         id,
@@ -713,8 +735,9 @@ class MonitorOwnerActions {
         caller: caller,
         requestVersion: body['proposal_version'] as String?,
       );
-      if (action == 'reject_proposal')
+      if (action == 'reject_proposal') {
         return {'proposal': plan, 'launch_state': 'rejected'};
+      }
       return _launch(project, id, plan);
     }
     if (action == 'enable_autonomy' || action == 'disable_autonomy') {
@@ -722,27 +745,31 @@ class MonitorOwnerActions {
       final confirmation = action == 'enable_autonomy'
           ? 'Enable scoped autonomy for $project from $root. Routine work only; protected operations remain excluded.'
           : 'Disable autonomous development for $project. Running work is not stopped.';
-      if (body['confirmation'] != confirmation)
+      if (body['confirmation'] != confirmation) {
         throw ArgumentError('Confirm the exact autonomy scope.');
+      }
       final result = StateLock.run(
         '${service.manager.config.stateDir}/autonomy/$project-owner-control.lock',
         () {
           final before = a.autonomy!.read(project);
-          if (body['expected_version'] != version(before))
+          if (body['expected_version'] != version(before)) {
             throw StateError(
               'Autonomy scope changed since it was shown. Refresh before acting.',
             );
-          if (action == 'disable_autonomy')
+          }
+          if (action == 'disable_autonomy') {
             return a.autonomy!.disable(
               project,
               by: ownerName,
               expectedSettings: before,
             );
+          }
           if (_workspace(p.path) == null ||
-              body['expected_workspace'] != _workspace(p.path))
+              body['expected_workspace'] != _workspace(p.path)) {
             throw StateError(
               'The project worktree changed since it was shown. Refresh before activating.',
             );
+          }
           final e = root is String ? service.manager.get(root) : null;
           if (e == null ||
               e.projectId != project ||
@@ -750,14 +777,16 @@ class MonitorOwnerActions {
               !const [
                 'reviewed',
                 'needs_correction',
-              ].contains(service.completions?.reviewOf(e)['status']))
+              ].contains(service.completions?.reviewOf(e)['status'])) {
             throw ArgumentError(
               'Choose a completed independently reviewed execution of this project.',
             );
-          if (body['objective'] is! String || body['scope'] is! String)
+          }
+          if (body['objective'] is! String || body['scope'] is! String) {
             throw ArgumentError(
               'Development objective and allowed scope are required.',
             );
+          }
           return a.autonomy!.enable(
             project,
             by: ownerName,
@@ -821,10 +850,11 @@ class MonitorOwnerActions {
       if (current == null ||
           body['expected_version'] != canonicalSha256(current) ||
           body['confirmation'] !=
-              'Revoke $project $id. Future dependent launches will be refused.')
+              'Revoke $project $id. Future dependent launches will be refused.') {
         throw StateError(
           'Authorization changed or confirmation does not match. Refresh before acting.',
         );
+      }
       final grant = grants.revoke(
         project,
         '$id',
@@ -901,10 +931,11 @@ class MonitorOwnerActions {
         'The exact proposal changed or was already decided. Refresh before acting.',
       );
     }
-    if (service.manager.activeFor(project) != null)
+    if (service.manager.activeFor(project) != null) {
       throw StateError(
         'An execution is active. Refresh before authorizing this proposal.',
       );
+    }
     final cont = a.continuation.evaluate(project);
     if (cont == null ||
         cont.predecessor.id != plan['follows_execution_id'] ||
@@ -934,13 +965,15 @@ class MonitorOwnerActions {
         );
     if (scope == null ||
         scope.dependsOn.isEmpty ||
-        scope.protectedOperations.isEmpty)
+        scope.protectedOperations.isEmpty) {
       return null;
+    }
     final covered = OwnerAuthorizations(service.manager).cover(project, scope);
     if (covered.missing != null) throw StateError(covered.missing!);
     final decisions = a.autonomy?.decisions;
-    if (decisions == null)
+    if (decisions == null) {
       throw StateError('Decision tracking is unavailable.');
+    }
     final grant = '${covered.authorization!['id']}',
         id = '${plan['proposal_id']}';
     final preview = decisions.previewAssignmentAuthorization(

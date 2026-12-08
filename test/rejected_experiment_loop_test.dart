@@ -28,12 +28,13 @@ void main() {
         List<int> bytes,
       ) async {
         final body = jsonDecode(utf8.decode(bytes)) as Map;
-        if (body['type'] == 'verification')
+        if (body['type'] == 'verification') {
           return (
             status: 200,
             body: jsonEncode({'challenge': body['challenge']}),
             error: null,
           );
+        }
         if (interrupted) return (status: 503, body: '', error: null);
         received.add(body);
         return (status: 200, body: '', error: null);

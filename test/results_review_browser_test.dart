@@ -22,7 +22,8 @@ void main() {
       );
       server.monitor = MonitorRoutes(
         service: h.monitor,
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
+        htmlRoot: htmlMonitorRoot,
         port: () => server.port,
       );
       await server.start();
@@ -46,7 +47,7 @@ void main() {
       final other = await h.run('Unreviewed other project', project: 'other');
       await h.completion(other);
       await chrome.navigate(
-        'http://127.0.0.1:${server.port}/monitor#exec=${current.id}',
+        'http://127.0.0.1:${server.port}/monitor/html/#exec=${current.id}',
       );
       await chrome.waitFor(
         "!document.getElementById('review-next').hidden && document.getElementById('rn-state').textContent === 'Awaiting review'",

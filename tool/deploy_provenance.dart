@@ -15,7 +15,7 @@ const canonicalMarker = '.bridge-canonical-checkout';
 /// Source paths each artifact class is built from (hashed into its provenance).
 const sourceScopes = <String, List<String>>{
   'server': ['bin', 'lib', 'pubspec.yaml', 'pubspec.lock'],
-  'monitor': ['frontend/lib', 'frontend/pubspec.yaml', 'frontend/pubspec.lock', 'frontend/web', 'tool/build_monitor.dart'],
+  'monitor': ['frontend/assets', 'frontend/lib', 'frontend/pubspec.yaml', 'frontend/pubspec.lock', 'frontend/web', 'tool/build_monitor.dart'],
 };
 
 String sha256OfFile(File f) => sha256.convert(f.readAsBytesSync()).toString();
@@ -115,7 +115,7 @@ List<String> publishHandoff(String root, {required String dest, bool dryRun = fa
   if (recorded == null || recorded['sha256'] != sha256OfFile(src)) {
     throw StateError('The built handoff executable has no matching provenance record; record it with `dart run tool/deploy_provenance.dart record chatgpt_handoff build/chatgpt_handoff server`.');
   }
-  final steps = ['copy ${src.path} -> $dest', 'write ${dest}.provenance.json'];
+  final steps = ['copy ${src.path} -> $dest', 'write $dest.provenance.json'];
   if (dryRun) return ['dry run (nothing written):', ...steps];
   final target = File(dest);
   if (!target.parent.existsSync()) throw StateError('${target.parent.path} does not exist.');

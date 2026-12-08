@@ -225,10 +225,12 @@ class MonitorApi {
       );
     }
     if (readOnly && req.method != 'GET') {
-      if (remoteRole?.call() != 'owner')
+      if (remoteRole?.call() != 'owner') {
         return _json(req, 403, {'error': 'owner_authentication_required'});
-      if (!isRemoteOwnerControl(req.method, req.uri.path))
+      }
+      if (!isRemoteOwnerControl(req.method, req.uri.path)) {
         return _json(req, 403, {'error': 'read_only'});
+      }
     }
     final q = req.uri.queryParameters;
     if (parts.length == 1 && parts[0] == 'diagnostics' && req.method == 'GET') {
@@ -294,8 +296,9 @@ class MonitorApi {
         final saved = await service.automation!.savedProposal(project);
         return _json(req, 200, saved == null ? status : {...status, 'saved_proposal': saved});
       }
-      if (req.method == 'POST')
+      if (req.method == 'POST') {
         return _automation(req, parts[1], remote: readOnly);
+      }
     }
     if (parts.length == 3 &&
         parts[0] == 'projects' &&
@@ -362,10 +365,11 @@ class MonitorApi {
               : await views.get('review|${e.id}', () => _review(e)),
         );
       case ('GET', 'correction'):
-        if (q['project'] != e.projectId)
+        if (q['project'] != e.projectId) {
           return _json(req, 409, {
             'error': 'The execution does not belong to the selected project.',
           });
+        }
         return _json(req, 200, _correction(e));
       case ('GET', 'artifact'):
         final page = readArtifact(e, q['name'] ?? '', offset);
@@ -605,23 +609,26 @@ class MonitorApi {
         j['confirm'] != projectId) {
       return _json(req, 400, {'error': 'Requires explicit confirmation.'});
     }
-    if (remote && !['pause', 'stop', 'resume'].contains(j['action']))
+    if (remote && !['pause', 'stop', 'resume'].contains(j['action'])) {
       return _json(req, 403, {
         'error': 'operation_unavailable_remotely',
         'reason':
             'Use the exact versioned approval action for assignment decisions.',
       });
+    }
     final a = service.automation!;
     switch (j['action']) {
       case 'approve_proposal':
       case 'reject_proposal':
-        if (!allowLaunch || launch == null)
+        if (!allowLaunch || launch == null) {
           return _json(req, 403, {
             'error': 'Starting tasks from the dashboard is disabled.',
           });
+        }
         final id = j['proposal_id'];
-        if (id is! String)
+        if (id is! String) {
           return _json(req, 400, {'error': 'proposal_id is required.'});
+        }
         try {
           final plan = a.decideProposal(
             projectId,

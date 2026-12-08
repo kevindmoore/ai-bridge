@@ -69,13 +69,16 @@ void main() {
         'kernel connection table agrees', () async {
       final req = await _loopbackRequest();
       expect(await LocalPeer().identify(req), PeerIdentity.same);
-      final ci = req.connectionInfo!;
-      final viaTable = await LocalPeer.netstatOwner(
-        ci.remoteAddress,
-        ci.remotePort,
+      // The kernel-table lookup alone, under the same policy as every real
+      // lookup: one bounded attempt may be inconclusive (netstat or ps did not
+      // answer within LocalPeer.lookupBound while parallel suites load the
+      // machine), which production retries once and otherwise answers with a
+      // retryable 503. A single unretried call (as this test made before)
+      // fails on that documented outcome; a wrong account never passes here.
+      expect(
+        await LocalPeer(lookup: LocalPeer.netstatOwner).identify(req),
+        PeerIdentity.same,
       );
-      final me = int.parse('${Process.runSync('/usr/bin/id', ['-u']).stdout}'.trim());
-      expect(viaTable, (uid: me, conclusive: true));
     });
 
     test('reproduction: a client that vanished before the check is '
@@ -144,7 +147,7 @@ void main() {
             return answer();
           },
         ),
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
         port: () => server.port,
       );
       await server.start();

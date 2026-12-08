@@ -12,6 +12,7 @@ import 'waiting_for_chatgpt.dart';
 import 'common.dart';
 import 'details.dart';
 import 'evidence_reconciliation.dart';
+import 'header_extras.dart';
 import 'held_request.dart';
 import 'markdown.dart';
 import 'owner_actions.dart';
@@ -226,6 +227,7 @@ class TaskSummaryCard extends StatelessWidget {
       // A run's review is shown once its execution has finished; while it runs there is no review to show.
       final reviewShown = s.kind != RunKind.running && s.kind != RunKind.queued;
       final request = object(object(a?.raw['request_queue'])['running']);
+      final undelivered = undeliveredCompletion(p);
       return card(
         key: const Key('task-summary'),
         Column(
@@ -247,8 +249,16 @@ class TaskSummaryCard extends StatelessWidget {
                 StatusChip(now.headline, now.tone, key: const Key('current-state'), icon: Icons.flag_outlined),
               ],
             ),
+            if (p != null) ...[
+              const SizedBox(height: 10),
+              ProjectChips(project: p, automationState: a?.project == p.id ? a!.state : null),
+            ],
             const SizedBox(height: 12),
-            _ownerLine(now),
+            // An undelivered completion is something to act on, never "nothing needed".
+            if (undelivered != null && !now.ownerMustAct)
+              _undeliveredLine(undelivered)
+            else
+              _ownerLine(now),
             if (now.command.isNotEmpty) _commandLine(context, now.command),
             const SizedBox(height: 8),
             Text(now.detail, key: const Key('current-detail'), style: const TextStyle(color: _muted, height: 1.5)),
@@ -434,7 +444,7 @@ class TaskSummaryCard extends StatelessWidget {
                     ),
                 ] else
                   const Text(
-                    'Use Start Task above to begin work.',
+                    'Use New Task to give Claude Code a complete assignment with an objective and acceptance criteria.',
                     style: TextStyle(color: _muted),
                   ),
               ],
@@ -489,6 +499,34 @@ class TaskSummaryCard extends StatelessWidget {
             now.ownerLine,
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: color, height: 1.3),
           ),
+        ),
+      ],
+    );
+  }
+
+  /// The completion never reached ChatGPT: the owner's line says so, in warning colour, with the Bridge's own advice.
+  Widget _undeliveredLine(({String title, String detail}) u) {
+    final color = toneColor(Tone.warn);
+    return Column(
+      key: const Key('undelivered-warning'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.mark_email_unread_outlined, size: 20, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                u.title,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: color, height: 1.3),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 28, top: 4),
+          child: Text(u.detail, style: const TextStyle(height: 1.5)),
         ),
       ],
     );
@@ -712,13 +750,17 @@ class NextCard extends StatelessWidget {
                   'Related operation permission is approved for its recorded decision. It does not automatically authorize this exact assignment.',
                 ),
             ],
+            ProposalApprovalButtons(c: c),
             Wrap(
               spacing: 12,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (proposal != null && n.action != NextAction.none)
-                  FilledButton(
+                  // Secondary while Approve / Reject are offered right above it.
+                  (proposalAwaitingApproval(c) == null
+                      ? FilledButton.new
+                      : FilledButton.tonal)(
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(

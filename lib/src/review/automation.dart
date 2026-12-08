@@ -147,30 +147,34 @@ class AutomationControl {
   Map<String, Object?> _postReviewStatus(String projectId) {
     final cont = continuation.evaluate(projectId);
     if (cont == null || !cont.reviewed) return {'state': 'awaiting_review'};
-    if (cont.successor != null)
+    if (cont.successor != null) {
       return {'state': 'continuing', 'execution_id': cont.successor!.id};
+    }
     if (cont.block?.code == 'review_disposition') {
       return {
         'state': 'awaiting_review_disposition',
         'reason': cont.block!.reason,
       };
     }
-    if (stateOf(projectId) != 'enabled')
+    if (stateOf(projectId) != 'enabled') {
       return {'state': stateOf(projectId), 'reason': blocker(projectId)};
+    }
     if (cont.block?.code == 'batch' &&
-        batches?.read(projectId)?.status == 'complete')
+        batches?.read(projectId)?.status == 'complete') {
       return {'state': 'stopped', 'reason': cont.block!.reason};
+    }
     if (const [
       'owner_judgment',
       'owner_recovery',
       'protected_operation',
-    ].contains(cont.block?.code))
+    ].contains(cont.block?.code)) {
       return {
         'state': 'waiting_for_owner',
         'blocked_by': cont.block!.code,
         'reason': cont.block!.reason,
       };
-    if (cont.planned != null)
+    }
+    if (cont.planned != null) {
       return {
         'state': cont.plannedBlock == null
             ? 'proposed'
@@ -188,6 +192,7 @@ class AutomationControl {
         'proposal_id': cont.planned!['proposal_id'],
         'reason': cont.plannedBlock?.reason,
       };
+    }
     final record = completions?.read(cont.predecessor);
     final decision = record?['post_review'] as Map?;
     if (decision != null &&
@@ -195,14 +200,16 @@ class AutomationControl {
         decision['effort_id'] ==
             (autonomy?.read(projectId)['development_effort'] as Map?)?['id']) {
       if (decision['outcome'] == 'goal_completed' &&
-          cont.block?.code == 'goal_completed')
+          cont.block?.code == 'goal_completed') {
         return {...decision, 'state': 'goal_completed'};
+      }
       if (decision['outcome'] == 'blocked' &&
           autonomy?.decisions
                   ?.open(projectId)
                   .any((d) => d['id'] == decision['decision_id']) ==
-              true)
+              true) {
         return {...decision, 'state': 'waiting_for_owner'};
+      }
       if (decision['outcome'] == 'experiment_closed' &&
           validRejectedExperiment(cont.predecessor, record ?? const {})) {
         // A bounded experiment that ran and failed its criteria is closed: the candidate is stopped and isolated, acceptance
@@ -219,8 +226,9 @@ class AutomationControl {
               (record?['review_disposition'] as Map?)?['hypothesis_id'],
         };
       }
-      if (decision['outcome'] == 'stopped' && stateOf(projectId) != 'enabled')
+      if (decision['outcome'] == 'stopped' && stateOf(projectId) != 'enabled') {
         return {...decision, 'state': stateOf(projectId)};
+      }
       // The owner decision is resolved, but a separate technical failure the
       // reviewer recorded with it (no successor was registered) is still
       // unresolved: clearing the decision must not erase it.
@@ -514,8 +522,9 @@ class AutomationControl {
         'reason': ?reason,
       };
     });
-    if (next['state'] == 'paused')
+    if (next['state'] == 'paused') {
       log('Automation for $projectId paused by $by.');
+    }
     return next;
   }
 
@@ -550,8 +559,9 @@ class AutomationControl {
       if (active == null) n.remove('stopped_while_running');
       return n;
     });
-    if (already)
+    if (already) {
       return {...next, 'active_execution': active?.id, 'already_stopped': true};
+    }
     log('Automation for $projectId STOPPED by $by (execution untouched).');
     return {...next, 'active_execution': active?.id};
   }
@@ -576,10 +586,11 @@ class AutomationControl {
       );
     }
     if (!isActive(e.state)) return e; // Idempotent: already finished.
-    if (e.cancelRequested)
+    if (e.cancelRequested) {
       return manager.stop(
         e.id,
       ); // Join the first cancellation; keep its audit identity.
+    }
     final record = <String, Object?>{
       'by': by,
       'target': e.id,
@@ -708,8 +719,9 @@ class AutomationControl {
         record['review_disposition'],
         ...(record['review_disposition_history'] as List? ?? []),
       ].whereType<Map>()) {
-        if (d['outcome'] == 'valid_rejected_experiment')
+        if (d['outcome'] == 'valid_rejected_experiment') {
           yield (execution: e, disposition: d);
+        }
       }
       e = e.followsExecutionId == null
           ? null
@@ -945,8 +957,9 @@ class AutomationControl {
         : MilestoneIdentity.of(predecessor, manager.get);
     final promptSha = sha256.convert(utf8.encode(assignment.trim())).toString();
     final priorControl = read(projectId);
-    if (_requiresOwnerApproval(priorControl, promptSha, predecessor?.id))
+    if (_requiresOwnerApproval(priorControl, promptSha, predecessor?.id)) {
       autoStart = false;
+    }
     hypothesisId = hypothesisId?.trim().toLowerCase();
     // Routine work after a rejected experiment (an owner-queued request, a correction, any proposal that declares no
     // experiment) needs no invented identity: the Bridge records a unique one of its own, derived from the exact
@@ -980,7 +993,7 @@ class AutomationControl {
       if (rejected != null) throw ToolError(rejected);
     }
     final priorScope = (priorControl['plan_scopes'] as Map?)?[promptSha];
-    // Authority linkage (docs/PROPOSAL_AUTHORITY_LINKAGE.md). The scope retained for this exact text is restated by
+    // Authority linkage. The scope retained for this exact text is restated by
     // every republication: omitting owner_authorization_id (or sending null) keeps its link, naming another replaces it,
     // and only release_owner_authorization_id with the exact linked id removes it, and only from routine work.
     releaseAuthorization = releaseAuthorization?.trim();
@@ -1500,8 +1513,9 @@ class AutomationControl {
         plan['proposal_id'] == null ||
         (args['proposal_id'] == null &&
             plan['follows_execution_id'] != follows)) {
-      if (args['proposal_id'] != null)
+      if (args['proposal_id'] != null) {
         throw ToolError('Unknown or superseded proposal.');
+      }
       if (!autonomous && follows != null) {
         throw ToolError(
           'Owner-approved continuation requires propose_next_assignment and submit_assignment_decision.',

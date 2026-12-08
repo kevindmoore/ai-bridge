@@ -194,7 +194,7 @@ const Layout = (() => {
     let canStart = true;
     if (!o.allow_launch) { canStart = false; note = o.read_only ? 'This is a read-only view.' : 'Starting tasks from the dashboard is disabled (monitor.allow_launch).'; }
     else if (cur) { canStart = false; note = 'A task is already running for this project; only one task runs per working directory.'; }
-    else if (state !== 'enabled') { canStart = false; note = `Automation is ${state}, so the Bridge will not start a task. Use Resume Automation (it starts nothing by itself), then Start Task.`; }
+    else if (state !== 'enabled') { canStart = false; note = `Automation is ${state}, so the Bridge will not start a task. Use Resume Automation (it starts nothing by itself), then New Task.`; }
     start.disabled = !canStart || startBusy;
     D.text($('ct-note'), note);
     const stop = $('stop-button');
@@ -611,6 +611,12 @@ const Layout = (() => {
       D.text($('ct-more'), open ? 'Show less' : 'Show full objective');
     });
     $('start-button').addEventListener('click', openStart);
+    $('approve-next-button').addEventListener('click', () => {
+      const card = $('next-assignment');
+      card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const approve = card.querySelector('button.primary');
+      if (approve) approve.focus({ preventScroll: true });
+    });
     $('st-cancel').addEventListener('click', closeStart);
     for (const id of ['st-objective', 'st-criteria']) $(id).addEventListener('input', () => { extractedSummary(); reviewSummary(); });
     $('st-details').addEventListener('toggle', () => D.hide($('st-extracted'), $('st-details').open));

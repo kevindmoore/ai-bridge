@@ -24,12 +24,13 @@ void main() {
         List<int> bytes,
       ) async {
         final body = jsonDecode(utf8.decode(bytes)) as Map;
-        if (body['type'] == 'verification')
+        if (body['type'] == 'verification') {
           return (
             status: 200,
             body: jsonEncode({'challenge': body['challenge']}),
             error: null,
           );
+        }
         if (unavailable) return (status: 503, body: '', error: null);
         receiver.add(body);
         return (status: 200, body: '', error: null);
@@ -86,7 +87,7 @@ void main() {
       void monitor() {
         server.monitor = MonitorRoutes(
           service: h.monitor,
-          webRoot: legacyMonitorWebRoot,
+          webRoot: monitorWebRoot,
           port: () => server.port,
           allowLaunch: true,
           launch: (project, args) async => (await h.tools.runOwnerTask({

@@ -207,7 +207,7 @@ void main() {
       if (preview != null) 'record_rejected_experiment': {'hypothesis_id': 'flow-offline-replay', 'candidate_disposition': 'isolated'},
     });
     final refused = await refusal(reconcile(preview: (await reconcile())['preview_identity'] as String));
-    expect(refused, allOf(contains('${id(guard)}'), contains(crashed.id)));
+    expect(refused, allOf(contains(id(guard)), contains(crashed.id)));
     expect(h.store.read(e)!['review_disposition'], isNull);
 
     // Evidence: the guard failed exactly as before this work; the inspection crashed before its only write.

@@ -242,10 +242,11 @@ class AutonomyControl {
       'max_task_minutes': s['max_task_minutes'],
     };
     if (expected != null &&
-        jsonEncode(scope(expected)) != jsonEncode(scope(read(project))))
+        jsonEncode(scope(expected)) != jsonEncode(scope(read(project)))) {
       throw StateError(
         'Autonomy changed while this action was waiting; refresh before acting.',
       );
+    }
   }
 
   Map<String, Object?> disable(
@@ -317,8 +318,9 @@ class AutonomyControl {
     Map review,
   ) {
     if (decisions == null) return true;
-    if (scope != null)
+    if (scope != null) {
       return scope.protectedOperations.contains('architecture_change');
+    }
     return review['user_decision_required'] == true;
   }
 

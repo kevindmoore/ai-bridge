@@ -110,7 +110,7 @@ void main() {
       server = BridgeHttpServer(config: h.config, mcp: McpProtocol(h.tools));
       server.monitor = MonitorRoutes(
         service: h.monitor,
-        webRoot: legacyMonitorWebRoot,
+        webRoot: monitorWebRoot,
         port: () => server.port,
       );
       await server.start();

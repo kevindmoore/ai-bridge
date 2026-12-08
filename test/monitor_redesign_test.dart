@@ -42,7 +42,8 @@ void main() {
     );
     server.monitor = MonitorRoutes(
       service: h.monitor,
-      webRoot: legacyMonitorWebRoot,
+      webRoot: monitorWebRoot,
+      htmlRoot: htmlMonitorRoot,
       port: () => server.port,
       allowStop: allowStop,
       allowLaunch: allowLaunch,
@@ -404,6 +405,8 @@ void main() {
     });
   });
 
+  // The HTML Monitor at /monitor/html/ (the Flutter Monitor has widget tests
+  // in frontend/test).
   group('page in a real browser', () {
     late HeadlessChrome chrome;
     late String demoDone;
@@ -423,7 +426,7 @@ void main() {
 
     Future<Object?> js(String code) => chrome.eval(code);
     Future<void> open() async {
-      await chrome.navigate('$base/monitor');
+      await chrome.navigate('$base/monitor/html/');
       await chrome.waitFor(
         "document.getElementById('ph-name') && document.getElementById('ph-name').textContent !== '—'",
       );

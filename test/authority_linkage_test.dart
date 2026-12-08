@@ -12,7 +12,7 @@ import 'support_review.dart';
 /// The launch refuses a link that covers nothing; republishing without the id returned the same proposal, because the
 /// scope retained for that exact text restated the link, and the Bridge's remedy ("republish") could not change it.
 ///
-/// Supported semantics (docs/PROPOSAL_AUTHORITY_LINKAGE.md): omission keeps the retained link; another id replaces it;
+/// Supported semantics: omission keeps the retained link; another id replaces it;
 /// `release_owner_authorization_id` with the exact linked id removes it, only from routine work, as a new proposal that
 /// keeps the replaced one, its approvals, the grant and every review and report. Publication, handoff, Monitor and
 /// launch read one eligibility, and the proposal is never reported launchable while launch would refuse its link.
